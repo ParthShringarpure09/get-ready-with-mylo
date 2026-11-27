@@ -1,0 +1,42 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Python virtual environments
+.venv/
+venv/
+ENV/
+
+# Build artifacts
+build/
+dist/
+
+# Node.js
+node_modules/
+
+# Next.js
+.next/
+out/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# Editor temporary files
+*.swp
+*.swo
