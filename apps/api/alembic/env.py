@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import mylo_api.models  # noqa: F401 — registers every model's table on Base.metadata
 from mylo_api.config import get_settings
 from mylo_api.db.base import APP_SCHEMA, Base
 
@@ -20,9 +21,8 @@ if config.config_file_name is not None:
 settings = get_settings()
 config.set_main_option("sqlalchemy.url", settings.migrator_database_url)
 
-# Model metadata for 'autogenerate' support.
-# Import new model modules here as they are added, e.g.:
-#   from mylo_api.db import models  # noqa: F401
+# Model metadata for 'autogenerate' support. `mylo_api.models` (imported
+# above) registers every model's table on this metadata before we get here.
 target_metadata = Base.metadata
 
 
