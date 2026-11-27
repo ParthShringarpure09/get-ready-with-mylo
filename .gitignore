@@ -40,3 +40,6 @@ out/
 # Editor temporary files
 *.swp
 *.swo
+
+# Local secrets and credentials
+/secrets/

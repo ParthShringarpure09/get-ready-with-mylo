@@ -1,0 +1,52 @@
+
+name: mylo-foundation
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    container_name: mylo-foundation-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: mylo_db
+      POSTGRES_USER: mylo_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/mylo_admin_password
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./init:/docker-entrypoint-initdb.d:ro
+
+    secrets:
+      - mylo_admin_password
+      - mylo_app_password
+      - mylo_migrator_password
+
+    networks:
+      - mylo_network
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mylo_admin -d mylo_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres_data:
+    name: mylo_foundation_postgres_data
+
+networks:
+  mylo_network:
+    name: mylo_foundation_network
+    driver: bridge
+
+secrets:
+  mylo_admin_password:
+    file: ../../secrets/mylo_admin_password
+  mylo_app_password:
+    file: ../../secrets/mylo_app_password
+  mylo_migrator_password:
+    file: ../../secrets/mylo_migrator_password
