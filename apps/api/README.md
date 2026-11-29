@@ -21,6 +21,7 @@ apps/api/
 │   ├── core/              security, errors, rate limiting, logs, middleware, AI budget
 │   ├── auth/              register/login/logout/me, sessions, CSRF, profile
 │   ├── account/           delete my account, export my data
+│   ├── assistant/         "Ask Mylo" wardrobe chat: tools, colour families, OpenAI loop
 │   ├── wardrobe/          owner-scoped wardrobe item CRUD, categories
 │   ├── media/             image validation (EXIF strip), private storage
 │   ├── intelligence/      OpenAI garment analyzer + structured output schema
@@ -70,6 +71,8 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_S3_BUCKET`, `MYLO_S3_ENDPOINT_URL`, `MYLO_S3_REGION` | | S3 settings (endpoint only for MinIO/R2) |
 | `MYLO_S3_ACCESS_KEY_ID`, `MYLO_S3_SECRET_ACCESS_KEY` | | Or the standard `AWS_*` variables |
 | `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
+| `MYLO_OPENAI_CHAT_MODEL` | vision model | Wardrobe assistant model (docs/architecture/assistant.md) |
+| `MYLO_ASSISTANT_MESSAGES_PER_USER_PER_DAY` | `50` | Assistant daily message limit |
 | `MYLO_AI_MONTHLY_BUDGET_USD` | `50` | Global cap on estimated AI spend per calendar month (all users) |
 | `MYLO_AI_COST_*_USD` | `0.05` / `0.25` / `0.0001` | Per-call estimates: photo analysis / product image / text embedding |
 | `MYLO_LOG_LEVEL`, `MYLO_LOG_JSON` | `INFO`, on in production | JSON lines with request ids |

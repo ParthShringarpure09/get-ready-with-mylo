@@ -22,7 +22,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from mylo_api.db.base import Base
 from mylo_api.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
 
-AI_OPERATIONS = ("GARMENT_PHOTO_ANALYSIS", "GARMENT_RECONSTRUCTION", "GARMENT_EMBEDDING")
+AI_OPERATIONS = (
+    "GARMENT_PHOTO_ANALYSIS",
+    "GARMENT_RECONSTRUCTION",
+    "GARMENT_EMBEDDING",
+    "ASSISTANT_CHAT",
+)
 
 
 class AiUsageEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

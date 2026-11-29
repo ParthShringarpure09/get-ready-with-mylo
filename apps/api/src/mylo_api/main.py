@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from mylo_api.account.routes import router as account_router
+from mylo_api.assistant.routes import router as assistant_router
 from mylo_api.auth.routes import router as auth_router
 from mylo_api.captures.routes import router as capture_router
 from mylo_api.config import Settings, get_settings
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(wardrobe_router, prefix=API_PREFIX)
     app.include_router(capture_router, prefix=API_PREFIX)
     app.include_router(search_router, prefix=API_PREFIX)
+    app.include_router(assistant_router, prefix=API_PREFIX)
 
     # Added last = outermost. Security headers wrap everything, including
     # the 500 response the request-context middleware writes for a crash.

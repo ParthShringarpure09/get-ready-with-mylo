@@ -36,6 +36,7 @@ first-party and no CORS setup is needed.
 | `/wardrobe` | Grid of garments (clean generated image when its colour check passed, else your photo, else a colour swatch); filter by category and availability; add a garment by hand |
 | `/wardrobe/[id]` | Switch between your photo and the generated image (always labelled as generated, with the colour-check result); rename; change availability; regenerate the image; delete |
 | `/search` | Describe what you want; results say whether they matched on words, meaning or looks; "More like this" |
+| Every page | **Ask Mylo** (bottom right): chat about what's in your wardrobe; answers show the garments as cards. Outfit ideas are not part of it yet |
 | `/account` | Download all your data (zip); delete your account (password + confirmation). Open it from your email address in the top bar |
 
 ## Test without spending on OpenAI

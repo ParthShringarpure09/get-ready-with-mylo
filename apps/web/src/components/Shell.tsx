@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "./Session";
 import { api, Capture } from "@/lib/api";
+import { Assistant } from "./Assistant";
 
 const NAV = [
   { href: "/wardrobe", label: "Wardrobe" },
@@ -59,6 +60,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="tape" aria-hidden="true" />
       </header>
       <main className="page">{children}</main>
+      <Assistant />
     </>
   );
 }

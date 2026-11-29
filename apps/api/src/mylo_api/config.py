@@ -100,6 +100,13 @@ class Settings(BaseSettings):
     reconstruction_quality: str = "high"
     reconstructions_per_user_per_day: int = 30
 
+    # --- Wardrobe assistant (chat) -------------------------------------
+    # Chat model; defaults to the vision model (known to work on the account).
+    # A smaller, cheaper model is usually enough: it only phrases answers
+    # from tool results.
+    openai_chat_model: str | None = None
+    assistant_messages_per_user_per_day: int = 50
+
     # --- AI spending cap ------------------------------------------------
     # Ceiling on estimated OpenAI spend across ALL users per calendar month
     # (UTC). Each paid call is recorded in `ai_usage_events` before it is
@@ -112,6 +119,7 @@ class Settings(BaseSettings):
     ai_cost_photo_analysis_usd: float = 0.05
     ai_cost_reconstruction_usd: float = 0.25
     ai_cost_text_embedding_usd: float = 0.0001
+    ai_cost_assistant_message_usd: float = 0.01
     # How long a job waits before re-checking the budget.
     ai_budget_retry_seconds: int = 3600
 
