@@ -53,6 +53,10 @@ os.environ.setdefault("MYLO_POSTGRES_APP_USER", "mylo_app")
 os.environ.setdefault("MYLO_POSTGRES_APP_PASSWORD", _read_secret("mylo_app_password"))
 os.environ.setdefault("MYLO_POSTGRES_MIGRATOR_USER", "mylo_migrator")
 os.environ.setdefault("MYLO_POSTGRES_MIGRATOR_PASSWORD", _read_secret("mylo_migrator_password"))
+# Tests must not inherit local-only overrides from a developer's .env (for
+# example MYLO_COOKIE_SECURE=false for curl testing). Environment variables
+# take precedence over .env in pydantic-settings, so pin them here.
+os.environ["MYLO_COOKIE_SECURE"] = "true"
 
 
 def run_alembic(*args: str, target_db: str = TEST_DB_NAME) -> subprocess.CompletedProcess[str]:
