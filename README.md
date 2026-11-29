@@ -10,7 +10,7 @@ will be introduced in a later stage.
 get-ready-with-mylo/
 ├── apps/
 │   ├── api/      FastAPI backend (mylo_api)
-│   └── web/      Frontend (not yet implemented)
+│   └── web/      Next.js web UI for garment intelligence (see apps/web/README.md)
 ├── docs/
 ├── infra/
 │   └── postgres/ Docker Compose stack for PostgreSQL + pgvector

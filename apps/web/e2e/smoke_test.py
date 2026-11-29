@@ -1,0 +1,94 @@
+"""Browser smoke test of the whole garment flow.
+
+Needs: the API (port 8001), the web app (port 3000) and
+apps/api/scripts/fake_worker.py running. See apps/web/README.md.
+
+    MYLO_E2E_PHOTO=path/to/photo.jpg uv run --with playwright python e2e/smoke_test.py
+"""
+
+import os
+import time
+import uuid
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("MYLO_E2E_BASE", "http://localhost:3000")
+PHOTO = os.environ["MYLO_E2E_PHOTO"]
+SHOTS = Path(os.environ.get("MYLO_E2E_SHOTS", "e2e/screenshots"))
+SHOTS.mkdir(parents=True, exist_ok=True)
+CHROME = os.environ.get("MYLO_E2E_CHROME")  # optional: path to a Chrome binary
+email = f"ui-{uuid.uuid4().hex[:6]}@example.com"
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=CHROME) if CHROME else p.chromium.launch()
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    errors = []
+    page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+
+    page.goto(f"{BASE}/wardrobe")
+    page.wait_for_url("**/login")
+    page.screenshot(path=str(SHOTS / "1-login.png"))
+    page.get_by_role("button", name="Create an account").click()
+    page.get_by_label("Email").fill(email)
+    page.get_by_label("Password").fill("a long ui test password")
+    page.get_by_role("button", name="Create account").click()
+    page.wait_for_url("**/wardrobe")
+    expect(page.get_by_text("Your wardrobe is empty")).to_be_visible()
+    page.screenshot(path=str(SHOTS / "2-empty-wardrobe.png"))
+
+    page.get_by_role("link", name="Add photo").first.click()
+    page.locator('input[type="file"]').set_input_files(PHOTO)
+    page.get_by_label("I agree").check()
+    page.get_by_role("button", name="Analyse photo").click()
+    expect(page.get_by_text("Found 3 garments")).to_be_visible(timeout=30000)
+    page.screenshot(path=str(SHOTS / "3-upload-done.png"), full_page=True)
+
+    page.get_by_role("link", name="Review garments").click()
+    page.wait_for_url("**/review")
+    expect(page.get_by_role("article")).to_have_count(3)
+    page.screenshot(path=str(SHOTS / "4-review.png"), full_page=True)
+    tie = page.get_by_role("article", name="Champagne silk tie")
+    tie.get_by_role("button", name="Add to wardrobe").click()
+    expect(page.get_by_text("Added “Champagne silk tie” to your wardrobe.")).to_be_visible()
+    waist = page.get_by_role("article", name="Navy pinstripe waistcoat")
+    waist.get_by_role("button", name="Discard").click()
+    expect(page.get_by_role("article")).to_have_count(1)
+    page.get_by_role("article").get_by_role("button", name="Add to wardrobe").click()
+    expect(page.get_by_text("Nothing waiting for review")).to_be_visible()
+
+    time.sleep(4)  # let the worker generate images + embeddings
+    page.get_by_role("link", name="Wardrobe", exact=True).click()
+    expect(page.locator(".tile")).to_have_count(2)
+    page.wait_for_timeout(800)
+    page.screenshot(path=str(SHOTS / "5-wardrobe.png"), full_page=True)
+
+    page.locator(".tile", has_text="Champagne silk tie").click()
+    expect(page.get_by_role("button", name="Your photo")).to_be_visible()
+    page.wait_for_timeout(1000)
+    page.screenshot(path=str(SHOTS / "6-item-generated.png"), full_page=True)
+    page.get_by_role("button", name="Your photo").click()
+    page.wait_for_timeout(500)
+    page.screenshot(path=str(SHOTS / "7-item-photo.png"))
+    page.get_by_label("Availability").select_option("IN_LAUNDRY")
+    expect(page.get_by_text("Availability updated.")).to_be_visible()
+
+    page.get_by_role("link", name="Search").click()
+    page.get_by_label("Search your wardrobe").fill("navy jacket")
+    page.get_by_label("Available only").uncheck()
+    page.get_by_role("button", name="Search").click()
+    expect(page.locator(".tile").first).to_be_visible()
+    page.screenshot(path=str(SHOTS / "8-search.png"), full_page=True)
+
+    # mobile
+    m = browser.new_page(viewport={"width": 390, "height": 844})
+    m.context.add_cookies(page.context.cookies())
+    m.goto(f"{BASE}/wardrobe")
+    m.wait_for_timeout(1000)
+    m.screenshot(path=str(SHOTS / "9-mobile.png"), full_page=True)
+
+    page.get_by_role("button", name="Sign out").click()
+    page.wait_for_url("**/login")
+    print("console errors:", errors)
+    print("UI SMOKE OK", email)
+    browser.close()

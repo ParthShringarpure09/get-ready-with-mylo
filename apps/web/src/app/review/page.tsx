@@ -1,0 +1,115 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { API, api, ApiError, Capture, Category, groupCategories, Item, json } from "@/lib/api";
+import { Attributes } from "@/components/Attributes";
+
+function CaptureCard({
+  capture, categories, onDone,
+}: { capture: Capture; categories: Category[]; onDone: (msg: string) => void }) {
+  const g = capture.garment;
+  const aiCategory = categories.find((c) => c.is_leaf && c.name === g.category);
+  const [title, setTitle] = useState(g.name);
+  const [categoryId, setCategoryId] = useState(aiCategory?.id ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function act(kind: "confirm" | "reject") {
+    setBusy(true);
+    setError(null);
+    try {
+      if (kind === "confirm") {
+        const item = await api<Item>(`/captures/${capture.id}/confirm`, {
+          method: "POST",
+          body: json({ title, category_id: categoryId || undefined }),
+        });
+        onDone(`Added “${item.title}” to your wardrobe.`);
+      } else {
+        await api(`/captures/${capture.id}/reject`, { method: "POST" });
+        onDone(`Discarded “${g.name}”.`);
+      }
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Something went wrong.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="panel review" aria-label={g.name}>
+      <img className="review-img" src={`${API}/captures/${capture.id}/image`} alt={`Crop of ${g.name} from your photo`} />
+      <div className="stack">
+        {capture.needs_better_photo && (
+          <p className="notice warn" style={{ margin: 0 }}>
+            Mostly hidden in this photo ({g.visibility} view{g.cut_off_by_frame ? ", cut off by the frame" : ""}).
+            Details below may be incomplete, and no product image will be generated. A clearer photo would help.
+          </p>
+        )}
+        <div className="row">
+          <div style={{ flex: "2 1 220px" }}>
+            <label htmlFor={`t-${capture.id}`}>Name</label>
+            <input id={`t-${capture.id}`} type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div style={{ flex: "1 1 180px" }}>
+            <label htmlFor={`c-${capture.id}`}>Category</label>
+            <select id={`c-${capture.id}`} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              {!aiCategory && <option value="">Choose…</option>}
+              {groupCategories(categories).map(({ parent, leaves }) => (
+                <optgroup key={parent.id} label={parent.name}>
+                  {leaves.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        </div>
+        <p style={{ margin: 0 }}>{g.descriptions.visual}</p>
+        <Attributes ai={g} />
+        {error && <p className="notice error" role="alert">{error}</p>}
+        <div className="row">
+          <button onClick={() => act("confirm")} disabled={busy || !categoryId || !title.trim()}>Add to wardrobe</button>
+          <button className="secondary" onClick={() => act("reject")} disabled={busy}>Discard</button>
+          <span className="spacer" />
+          <span className="muted small">Analysed by {capture.provenance.model}</span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function ReviewPage() {
+  const [captures, setCaptures] = useState<Capture[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([api<Capture[]>("/captures?review_status=PENDING"), api<Category[]>("/categories")])
+      .then(([c, cats]) => { setCaptures(c); setCategories(cats); })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't load garments to review."));
+  }, []);
+
+  return (
+    <>
+      <h1>Review</h1>
+      <p className="lede">
+        Check what Mylo found in your photos. Fix the name or category if needed, then add each garment
+        to your wardrobe or discard it. “Seen in photo” details were visible; “AI guess” details were inferred.
+      </p>
+      {message && <p className="notice ok" role="status">{message}</p>}
+      {error && <p className="notice error" role="alert">{error}</p>}
+      {captures?.length === 0 && (
+        <div className="panel">
+          <p style={{ margin: 0 }}>Nothing waiting for review. <Link href="/upload">Add a photo</Link> to catalogue more garments.</p>
+        </div>
+      )}
+      {captures?.map((c) => (
+        <CaptureCard
+          key={c.id}
+          capture={c}
+          categories={categories}
+          onDone={(msg) => { setMessage(msg); setCaptures((all) => all?.filter((x) => x.id !== c.id) ?? null); }}
+        />
+      ))}
+    </>
+  );
+}
