@@ -32,6 +32,7 @@ from mylo_api.models.wardrobe import WardrobeItem
 from mylo_api.wardrobe.service import require_leaf_category
 
 JOB_KIND = "GARMENT_PHOTO_ANALYSIS"
+RECONSTRUCTION_KIND = "GARMENT_RECONSTRUCTION"
 ITEM_ATTRIBUTES_VERSION = "garment-attrs-v1"
 TAXONOMY_VERSION = "v1"
 
@@ -238,9 +239,71 @@ def confirm_capture(
     )
     record.review_status = "CONFIRMED"
     record.extracted_fields = {**fields, "wardrobe_item_id": str(item.id)}
+    db.flush()
+
+    # Clean product image, generated in the background. Not for garments the
+    # analysis flagged as mostly hidden: that image would be largely invented.
+    if get_settings().reconstruction_enabled:
+        if fields.get("needs_better_photo"):
+            _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "needs_better_photo"})
+        elif _reconstructions_today(db, user_id) >= get_settings().reconstructions_per_user_per_day:
+            _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "daily_limit"})
+        else:
+            _enqueue_reconstruction(db, user_id, item)
     db.commit()
     db.refresh(item)
     return item
+
+
+# --- reconstruction ----------------------------------------------------------
+
+
+def _set_reconstruction(item: WardrobeItem, value: dict[str, Any]) -> None:
+    item.attributes = {**(item.attributes or {}), "reconstruction": value}
+
+
+def _reconstructions_today(db: Session, user_id: uuid.UUID) -> int:
+    since = datetime.now(UTC) - timedelta(days=1)
+    return db.scalar(
+        select(func.count())
+        .select_from(ProcessingJob)
+        .where(
+            ProcessingJob.user_id == user_id,
+            ProcessingJob.kind == RECONSTRUCTION_KIND,
+            ProcessingJob.created_at >= since,
+        )
+    )
+
+
+def _enqueue_reconstruction(db: Session, user_id: uuid.UUID, item: WardrobeItem) -> ProcessingJob:
+    upload_id = uuid.UUID((item.attributes or {})["provenance"]["upload_id"])
+    job = queue.enqueue(
+        db,
+        user_id=user_id,
+        upload_id=upload_id,
+        kind=RECONSTRUCTION_KIND,
+        payload={"wardrobe_item_id": str(item.id)},
+    )
+    db.flush()
+    _set_reconstruction(item, {"status": "QUEUED", "job_id": str(job.id)})
+    return job
+
+
+def request_reconstruction(db: Session, user_id: uuid.UUID, item_id: uuid.UUID) -> ProcessingJob:
+    """User-triggered (re)generation of a garment's product image."""
+    from mylo_api.wardrobe.service import get_item
+
+    item = get_item(db, user_id, item_id)
+    if "upload_id" not in ((item.attributes or {}).get("provenance") or {}):
+        raise ApiError(422, "no_source_photo", "Only garments added from a photo can be rendered.")
+    status_ = ((item.attributes or {}).get("reconstruction") or {}).get("status")
+    if status_ in ("QUEUED", "PROCESSING"):
+        raise ApiError(409, "already_queued", "An image is already being generated.")
+    if _reconstructions_today(db, user_id) >= get_settings().reconstructions_per_user_per_day:
+        raise ApiError(429, "reconstruction_quota_reached", "Daily image limit reached.")
+    job = _enqueue_reconstruction(db, user_id, item)
+    db.commit()
+    return job
 
 
 def reject_capture(db: Session, user_id: uuid.UUID, capture_id: uuid.UUID) -> CaptureRecord:

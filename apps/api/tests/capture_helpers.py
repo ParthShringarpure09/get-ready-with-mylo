@@ -12,6 +12,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from mylo_api.intelligence.analyzer import AnalysisError, AnalysisOutcome
+from mylo_api.intelligence.providers import Providers
+from mylo_api.intelligence.reconstruction import GenerationOutcome, ReconstructionError
 from mylo_api.intelligence.schemas import GarmentAnalysis
 from mylo_api.main import app
 from mylo_api.media.storage import LocalFileStorage, get_storage
@@ -103,6 +105,25 @@ class FakeAnalyzer:
         )
 
 
+class FakeGenerator:
+    """Returns a product-style PNG: a garment-coloured block on white."""
+
+    def __init__(self, colour=(30, 36, 51), fail: bool = False) -> None:
+        self.colour, self.fail, self.calls, self.prompts = colour, fail, 0, []
+
+    def generate(self, photo: bytes, crop: bytes, prompt: str) -> GenerationOutcome:
+        self.calls += 1
+        self.prompts.append(prompt)
+        assert photo[:2] == b"\xff\xd8" and crop[:2] == b"\xff\xd8"
+        if self.fail:
+            raise ReconstructionError("OpenAI image request failed: RateLimitError")
+        img = Image.new("RGB", (512, 768), (255, 255, 255))
+        img.paste(self.colour, (96, 64, 416, 704))
+        out = io.BytesIO()
+        img.save(out, format="PNG")
+        return GenerationOutcome(image=out.getvalue(), model="fake-image-model", prompt=prompt)
+
+
 def make_photo(seed: int = 0, size=(600, 800), fmt="JPEG", exif: bytes | None = None) -> bytes:
     img = Image.new("RGB", size, (30, 36, 51))
     for i in range(0, size[0], 20):  # pinstripes; seed shifts them so checksums differ
@@ -128,12 +149,12 @@ def storage(tmp_path) -> Iterator[LocalFileStorage]:
 def run_worker(test_db_engine: Engine, storage):
     """Call to process queued jobs synchronously, as the worker would."""
 
-    def _run(analyzer=None, max_jobs: int = 10) -> int:
-        analyzer = analyzer or FakeAnalyzer()
+    def _run(analyzer=None, max_jobs: int = 10, generator=None) -> int:
+        providers = Providers(analyzer or FakeAnalyzer(), generator or FakeGenerator())
         processed = 0
         for _ in range(max_jobs):
             with Session(bind=test_db_engine, expire_on_commit=False) as db:
-                if not run_once(db, analyzer, storage, "pytest-worker"):
+                if not run_once(db, providers, storage, "pytest-worker"):
                     break
             processed += 1
         return processed

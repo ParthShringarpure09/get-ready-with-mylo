@@ -28,9 +28,11 @@ from mylo_api.models.media import MediaUpload
 log = logging.getLogger(__name__)
 
 SOURCE_TYPE = "GARMENT_PHOTO"
-# Below this, a full garment record would be mostly invented: keep the record
-# but flag it so the app asks for a better photo.
-LOW_VISIBILITY = {"minimal"}
+# At these levels a full garment record would be largely invented: keep the
+# record but flag it so the app asks for a better photo. "partial" was added
+# after the first live run (29 Nov 2026), where a mostly hidden waistcoat and
+# a jacket inside a garment bag came back as "partial", not "minimal".
+LOW_VISIBILITY = {"minimal", "partial"}
 
 
 def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Storage) -> None:

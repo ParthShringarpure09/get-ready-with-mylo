@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Response, status
 
@@ -65,18 +65,35 @@ def delete_item(item_id: uuid.UUID, auth: Auth, db: DbSession, storage: StorageD
 
 
 @router.get("/wardrobe/items/{item_id}/image")
-def item_image(item_id: uuid.UUID, auth: Auth, db: DbSession, storage: StorageDep) -> Response:
-    """The garment's photo crop (real pixels from the user's upload)."""
-    key = service.primary_image_key(db, auth.user.id, item_id)
+def item_image(
+    item_id: uuid.UUID,
+    auth: Auth,
+    db: DbSession,
+    storage: StorageDep,
+    variant: Literal["original", "generated"] = "original",
+) -> Response:
+    """`original`: crop of the user's own photo. `generated`: AI-reconstructed
+    product image, labelled as such in the response headers."""
+    asset = service.image_asset(db, auth.user.id, item_id, variant)
     try:
-        data = storage.get(key)
+        data = storage.get(asset.object_key)
     except FileNotFoundError as exc:
         raise not_found("Image") from exc
-    return Response(
-        content=data,
-        media_type="image/jpeg",
-        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
-    )
+    headers = {
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "X-Mylo-Image-Kind": "generated" if variant == "generated" else "photo",
+    }
+    return Response(content=data, media_type=asset.mime_type, headers=headers)
+
+
+@router.post("/wardrobe/items/{item_id}/reconstruct", status_code=status.HTTP_202_ACCEPTED)
+def reconstruct(item_id: uuid.UUID, auth: Auth, db: DbSession) -> dict:
+    """Queue (re)generation of the garment's clean product image."""
+    from mylo_api.captures.service import request_reconstruction
+
+    job = request_reconstruction(db, auth.user.id, item_id)
+    return {"job_id": str(job.id), "status": job.status}
 
 
 @router.get("/categories", response_model=list[CategoryOut], tags=["categories"])

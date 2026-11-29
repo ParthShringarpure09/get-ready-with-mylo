@@ -98,17 +98,19 @@ def delete_item(db: Session, storage: Storage, owner_id: uuid.UUID, item_id: uui
         storage.delete(key)
 
 
-def primary_image_key(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> str:
+def image_asset(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID, variant: str) -> GarmentAsset:
+    """`original` = crop of the user's real photo; `generated` = AI reconstruction."""
     item = get_item(db, owner_id, item_id)
-    key = db.scalar(
-        select(GarmentAsset.object_key)
-        .where(GarmentAsset.wardrobe_item_id == item.id, GarmentAsset.asset_type == "ORIGINAL")
-        .order_by(GarmentAsset.created_at)
+    asset_type = "PROCESSED" if variant == "generated" else "ORIGINAL"
+    asset = db.scalar(
+        select(GarmentAsset)
+        .where(GarmentAsset.wardrobe_item_id == item.id, GarmentAsset.asset_type == asset_type)
+        .order_by(GarmentAsset.created_at.desc())
         .limit(1)
     )
-    if key is None:
+    if asset is None:
         raise not_found("Image")
-    return key
+    return asset
 
 
 # --- listing with keyset pagination --------------------------------------

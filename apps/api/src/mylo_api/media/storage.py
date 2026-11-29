@@ -71,3 +71,8 @@ def upload_key(user_id: object, upload_id: object) -> str:
 def crop_key(user_id: object, job_id: object, index: int) -> str:
     # Deterministic per job + garment, so a retried job overwrites, not duplicates.
     return f"users/{user_id}/crops/{job_id}-{index}.jpg"
+
+
+def generated_key(user_id: object, job_id: object) -> str:
+    # Deterministic per reconstruction job, so a retry overwrites.
+    return f"users/{user_id}/generated/{job_id}.png"

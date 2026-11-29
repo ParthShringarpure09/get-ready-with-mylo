@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from api_helpers import API
 from capture_helpers import FakeAnalyzer, make_photo
 from mylo_api.config import get_settings
+from mylo_api.intelligence.analyzer import PROMPT_VERSION
 from mylo_api.jobs import queue
 
 
@@ -65,7 +66,7 @@ def test_full_flow_from_photo_to_wardrobe(api, storage, run_worker) -> None:
     assert by_name["Champagne silk tie"]["needs_better_photo"] is False
     tie = by_name["Champagne silk tie"]
     assert tie["provenance"]["model"] == "fake-vision-model"
-    assert tie["provenance"]["prompt_version"] == "garment-analysis-prompt-v1"
+    assert tie["provenance"]["prompt_version"] == PROMPT_VERSION
 
     crop = me.client.get(f"{API}/captures/{tie['id']}/image")
     assert crop.status_code == 200 and crop.headers["content-type"] == "image/jpeg"
@@ -288,3 +289,27 @@ def test_backoff_schedule(api, storage, test_db_engine, monkeypatch) -> None:
         before = datetime.now(UTC)
         queue.mark_failed(db, job, "boom")
         assert job.run_after >= before + timedelta(seconds=29)
+
+
+@pytest.mark.parametrize(
+    ("visibility", "cut_off", "flagged"),
+    [
+        ("full", False, False),
+        ("mostly", False, False),
+        ("partial", False, True),
+        ("minimal", False, True),
+        ("full", True, True),
+    ],
+)
+def test_needs_better_photo_rule(api, storage, run_worker, visibility, cut_off, flagged) -> None:
+    from capture_helpers import FORMALWEAR
+
+    analysis = FORMALWEAR.model_copy(deep=True)
+    analysis.garments = analysis.garments[:1]
+    analysis.garments[0].visibility = visibility
+    analysis.garments[0].cut_off_by_frame = cut_off
+    me = consenting(api)
+    upload(me)
+    run_worker(FakeAnalyzer(analysis))
+    [capture] = me.client.get(f"{API}/captures").json()
+    assert capture["needs_better_photo"] is flagged

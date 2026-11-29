@@ -16,15 +16,22 @@ from sqlalchemy.orm import Session
 
 from mylo_api.config import get_settings
 from mylo_api.db.session import SessionLocal
-from mylo_api.intelligence.analyzer import AnalysisError, GarmentAnalyzer, get_analyzer
-from mylo_api.jobs import garment_photo, queue
+from mylo_api.intelligence.analyzer import AnalysisError, get_analyzer
+from mylo_api.intelligence.providers import Providers
+from mylo_api.intelligence.reconstruction import ReconstructionError, get_generator
+from mylo_api.jobs import garment_photo, garment_reconstruction, queue
 from mylo_api.media.storage import Storage, get_storage
 
 log = logging.getLogger("mylo_api.worker")
-HANDLERS = {"GARMENT_PHOTO_ANALYSIS": garment_photo.run}
+HANDLERS = {
+    "GARMENT_PHOTO_ANALYSIS": lambda db, job, p, s: garment_photo.run(db, job, p.analyzer, s),
+    "GARMENT_RECONSTRUCTION": lambda db, job, p, s: garment_reconstruction.run(
+        db, job, p.generator, s
+    ),
+}
 
 
-def run_once(db: Session, analyzer: GarmentAnalyzer, storage: Storage, worker_id: str) -> bool:
+def run_once(db: Session, providers: Providers, storage: Storage, worker_id: str) -> bool:
     """Process at most one job. Returns True if a job was processed."""
     job = queue.claim_next(db, worker_id)
     if job is None:
@@ -33,7 +40,7 @@ def run_once(db: Session, analyzer: GarmentAnalyzer, storage: Storage, worker_id
     if handler is None:
         queue.mark_failed(db, job, f"No handler for job kind {job.kind!r}.")
         return True
-    handler(db, job, analyzer, storage)
+    handler(db, job, providers, storage)
     return True
 
 
@@ -41,8 +48,8 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     settings = get_settings()
     try:
-        analyzer = get_analyzer()
-    except AnalysisError as exc:
+        providers = Providers(analyzer=get_analyzer(), generator=get_generator())
+    except (AnalysisError, ReconstructionError) as exc:
         raise SystemExit(f"Worker not started: {exc} Add it to apps/api/.env.") from None
     storage = get_storage()
     worker_id = f"{socket.gethostname()}:{os.getpid()}"
@@ -55,11 +62,16 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
-    log.info("worker %s started (model=%s)", worker_id, settings.openai_vision_model)
+    log.info(
+        "worker %s started (vision=%s, image=%s)",
+        worker_id,
+        settings.openai_vision_model,
+        settings.openai_image_model,
+    )
 
     while not stopping:
         with SessionLocal() as db:
-            busy = run_once(db, analyzer, storage, worker_id)
+            busy = run_once(db, providers, storage, worker_id)
         if not busy:
             time.sleep(settings.worker_poll_seconds)
 

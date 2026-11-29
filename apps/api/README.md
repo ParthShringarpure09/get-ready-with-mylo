@@ -59,6 +59,9 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_LOGIN_MAX_ATTEMPTS_PER_IP` | `50` | Per 15-minute window |
 | `MYLO_OPENAI_API_KEY` | *(required by the worker)* | Garment analysis |
 | `MYLO_OPENAI_VISION_MODEL` | `gpt-5.6` | Vision model id |
+| `MYLO_OPENAI_IMAGE_MODEL` | `gpt-image-2` | Product-image reconstruction |
+| `MYLO_RECONSTRUCTION_ENABLED` | `true` | Generate images for confirmed garments |
+| `MYLO_RECONSTRUCTIONS_PER_USER_PER_DAY` | `30` | Cost guardrail |
 | `MYLO_STORAGE_DIR` | `var/storage` | Private photo storage (gitignored) |
 | `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
 
@@ -121,7 +124,8 @@ All routes are under `/api/v1`. Errors always look like
 | GET | `/wardrobe/items` | session | Filters: `category_id`, `availability_status`; cursor pagination (`limit`, `cursor`) |
 | POST | `/wardrobe/items` | session + CSRF | `{category_id (leaf), title, attributes?, availability_status?}`; `source` is always `MANUAL` |
 | GET / PATCH / DELETE | `/wardrobe/items/{id}` | session (+ CSRF for writes) | Another user's item returns 404 |
-| GET | `/wardrobe/items/{id}/image` | session | The garment's photo crop |
+| GET | `/wardrobe/items/{id}/image` | session | `?variant=original` (photo crop, default) or `generated` (AI product image) |
+| POST | `/wardrobe/items/{id}/reconstruct` | session + CSRF | Regenerate the clean product image |
 | POST | `/uploads` | session + CSRF | Photo upload, returns `job_id` (see `docs/architecture/garment-capture.md`) |
 | GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
 | GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |
@@ -161,7 +165,11 @@ developer's local `.env`. It covers:
   full photo → job → capture → wardrobe flow with a fake analyzer, retries,
   stale-job recovery, SKIP LOCKED, and capture privacy between users.
   `test_openai_live.py` calls the real OpenAI API and is skipped unless
-  `MYLO_RUN_LIVE_AI=1`.
+  `MYLO_RUN_LIVE_AI=1` (add `MYLO_RUN_LIVE_IMAGE=1` for image generation).
+- Phase 3b (`test_reconstruction.py`): product-image jobs on confirm,
+  facts-only prompts, colour-fidelity scoring (CIEDE2000 against published
+  reference values), retries, regeneration rules, idempotent retries, and
+  privacy between users; both OpenAI clients are tested with stubbed SDKs.
 
 API tests write to `mylo_test_db` only and delete the users they create.
 A session-scoped fixture migrates `mylo_test_db` to head before any test,

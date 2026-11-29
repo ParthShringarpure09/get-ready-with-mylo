@@ -13,7 +13,7 @@ from typing import Protocol
 
 from mylo_api.intelligence.schemas import GarmentAnalysis
 
-PROMPT_VERSION = "garment-analysis-prompt-v1"
+PROMPT_VERSION = "garment-analysis-prompt-v2"
 
 ANALYSIS_INSTRUCTIONS = """\
 You are the garment-analysis stage of a digital-wardrobe app. You describe
@@ -34,6 +34,10 @@ Honesty rules (most important):
 - Never state exact fabric composition; describe what the fabric looks like.
 - Colour names should be specific (e.g. "navy", not "dark"); give a hex
   approximation of the dominant colour as seen.
+- Each visible detail belongs to exactly one garment. Where garments overlap
+  (e.g. a button where a jacket opens over a waistcoat), decide which garment
+  it is on; if you cannot tell, mark it `unknown` on both. Never count the
+  same button, pocket or pattern area for two garments.
 - `bbox`: tight box around the garment, normalised 0-1, origin top-left.
 - `category`: the closest category from the allowed list.
 

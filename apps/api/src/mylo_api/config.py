@@ -64,6 +64,12 @@ class Settings(BaseSettings):
     openai_vision_model: str = "gpt-5.6"
     # Longest side sent to the vision model; smaller = cheaper and faster.
     analysis_max_side: int = 2048
+    # Clean product images for confirmed garments (Phase 3b).
+    reconstruction_enabled: bool = True
+    openai_image_model: str = "gpt-image-2"
+    reconstruction_size: str = "1024x1536"
+    reconstruction_quality: str = "high"
+    reconstructions_per_user_per_day: int = 30
 
     # --- Background jobs ------------------------------------------------
     job_max_attempts: int = 3

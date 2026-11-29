@@ -25,11 +25,19 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def enqueue(db: Session, *, user_id: uuid.UUID, upload_id: uuid.UUID, kind: str) -> ProcessingJob:
+def enqueue(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    upload_id: uuid.UUID,
+    kind: str,
+    payload: dict[str, Any] | None = None,
+) -> ProcessingJob:
     job = ProcessingJob(
         user_id=user_id,
         upload_id=upload_id,
         kind=kind,
+        payload=payload,
         status="QUEUED",
         attempts=0,
         max_attempts=get_settings().job_max_attempts,

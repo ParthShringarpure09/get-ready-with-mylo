@@ -10,7 +10,8 @@ Delivery is at-least-once, so every job handler must be idempotent.
 
 ON DELETE: `user_id` -> `users.id` CASCADE; `(upload_id, user_id)` ->
 `media_uploads (id, user_id)` CASCADE, which also guarantees a job can
-only reference its own user's upload.
+only reference its own user's upload. Reconstruction jobs reference the
+garment's source photo as their upload, and the wardrobe item in `payload`.
 """
 
 from __future__ import annotations
@@ -36,14 +37,14 @@ from mylo_api.db.base import Base
 from mylo_api.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 JOB_STATUSES = ("PENDING", "QUEUED", "PROCESSING", "COMPLETED", "FAILED")
-JOB_KINDS = ("GARMENT_PHOTO_ANALYSIS",)
+JOB_KINDS = ("GARMENT_PHOTO_ANALYSIS", "GARMENT_RECONSTRUCTION")
 
 
 class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "processing_jobs"
     __table_args__ = (
         CheckConstraint(f"status IN {JOB_STATUSES}", name="status_valid"),
-        CheckConstraint(f"kind IN ('{JOB_KINDS[0]}')", name="kind_valid"),
+        CheckConstraint(f"kind IN {JOB_KINDS}", name="kind_valid"),
         CheckConstraint("attempts >= 0 AND max_attempts >= 1", name="attempts_valid"),
         ForeignKeyConstraint(
             ["upload_id", "user_id"],
@@ -70,5 +71,7 @@ class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Short, user-safe error summary. Never contains image data or secrets.
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Job-specific input, e.g. {"wardrobe_item_id": ...} for reconstruction.
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # Provenance and accounting: model, prompt version, token usage, capture ids.
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

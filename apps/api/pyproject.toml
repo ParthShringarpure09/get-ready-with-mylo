@@ -17,6 +17,7 @@ dependencies = [
     "openai>=3.60.0",
     "pillow>=13.0.0",
     "python-multipart>=0.0.34",
+    "numpy>=2.5.5",
 ]
 
 [build-system]

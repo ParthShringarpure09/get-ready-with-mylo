@@ -1,4 +1,4 @@
-# Garment capture from photos (Phase 3a)
+# Garment capture from photos (Phases 3a and 3b)
 
 **Status:** Implemented and tested with a fake analyzer (29 Nov 2026). The real OpenAI call is implemented but must be verified by running `tests/test_openai_live.py` (see below).
 **Code:** `apps/api/src/mylo_api/{media,intelligence,jobs,captures}/`, `worker.py`
@@ -13,12 +13,27 @@
 
 Nothing reaches the wardrobe without the user confirming it.
 
+## Clean product images (Phase 3b)
+
+When a garment is confirmed, a `GARMENT_RECONSTRUCTION` job is queued, unless the garment was flagged `needs_better_photo` or the user's daily image limit (30) is reached. The worker:
+
+1. Builds a prompt from **facts only**: user corrections first, then attributes the analysis marked `observed`. Inferred and unknown details are not given as facts, and the model is told to keep unseen areas plain rather than invent buttons, pockets or logos.
+2. Calls the OpenAI Image API (edit endpoint, `gpt-image-2` by default) with the original photo and the garment crop as references (`input_fidelity="high"` where supported).
+3. Stores the PNG as a `garment_assets` row with `asset_type = PROCESSED` and `model_version = "<model>|<prompt version>"`.
+4. Runs a **colour-fidelity check**: CIEDE2000 between the generated garment's dominant colour (white background removed) and the observed colour (the user's corrected hex first, then the analysis' observed hex, else the crop's median). Status is `pass` if ΔE00 ≤ 10, otherwise `review`. The threshold is provisional until calibrated on the golden set. This targets the first live run, where the navy jacket came back lighter and greyer.
+5. Saves a summary on the item at `attributes.reconstruction` (`status`, `asset_id`, `model`, `prompt_version`, `is_generated: true`, `fidelity`).
+
+Generated images are always labelled: `GET /wardrobe/items/{id}/image?variant=generated` returns header `X-Mylo-Image-Kind: generated`. The default `variant=original` returns the crop of the real photo. `POST /wardrobe/items/{id}/reconstruct` regenerates (409 if already queued, 422 for items without a source photo, 429 over the daily limit). If generation fails 3 times, the item shows `reconstruction.status = FAILED` with the error.
+
+Attributes and descriptions are never re-derived from the generated image: the original photo stays the source of truth.
+
 ## What the analysis stores, and how honesty is enforced
 
 - Every descriptive attribute has a `basis`: `observed`, `inferred` or `unknown`. Hidden details (for example buttons under a tie) must be `unknown` with a `null` value. The prompt requires this, and the parser forces `null` when the basis is `unknown`.
 - There is no numeric confidence (`capture_records.confidence` stays `NULL`), because model-reported confidence is not calibrated.
 - `category` must be one of the 28 v1 leaf categories. A test keeps the code's list identical to the database's.
-- Items with `visibility = minimal`, or cut off by the frame, are kept but flagged `needs_better_photo`.
+- Items with `visibility` of `partial` or `minimal`, or cut off by the frame, are kept but flagged `needs_better_photo`. `partial` was added after the first live run, where a mostly hidden waistcoat came back as `partial`.
+- Prompt v2 (after the first live run, which counted one visible button for both the jacket and the waistcoat): each visible detail belongs to exactly one garment; if that's unclear, mark it `unknown` on both.
 - In wardrobe items, `attributes.ai` (model output) and `attributes.user` (corrections) are stored separately. `attributes.provenance` records the model, prompt version, schema version, job, upload and capture ids.
 
 ## API
@@ -58,6 +73,8 @@ Another user's uploads, jobs, captures and images all return 404.
 | 2 | New `processing_jobs` | Postgres job queue. Composite FK `(upload_id, user_id)` → `media_uploads`. CHECKs on `status` and `kind`. | Design §10 left the job table undesigned; Postgres queue approved 29 Nov 2026 | Additive. A move to Celery later keeps this table. |
 | 3 | `capture_records` usage | `source_type = 'GARMENT_PHOTO'`; `source_reference` = upload id; analysis in `extracted_fields`; `confidence` left NULL | Reuses the approved review entity instead of a draft status on wardrobe items | No schema change. `source_type` still has no CHECK (other capture sources are undefined). |
 | 4 | `garment_assets` usage | Confirmed garments get their crop as `asset_type = ORIGINAL` | Real pixels from the user's photo, not AI-generated | No schema change |
+| 6 | `processing_jobs` | Added `payload` (JSONB, nullable). `kind` CHECK now also allows `GARMENT_RECONSTRUCTION` (migration `b5e7c9d1f3a2`). | Reconstruction jobs reference a wardrobe item | Additive |
+| 7 | `garment_assets` usage | Generated images stored as `asset_type = PROCESSED`, `model_version = "<model>\|<prompt version>"` | Approved asset type for derived images | No schema change |
 | 5 | Wardrobe deletion | `DELETE` via SQL so DB cascades apply; asset files are removed from storage after commit | The ORM path tried to null child foreign keys and failed | Bug fix |
 
 ## How to run
@@ -70,7 +87,7 @@ uv run python -m uvicorn mylo_api.main:app --reload --port 8001   # terminal 1
 uv run python -m mylo_api.worker                                  # terminal 2
 ```
 
-Live check of the real OpenAI call (costs one analysis):
+Live check of the real OpenAI calls. The first costs one analysis; adding `MYLO_RUN_LIVE_IMAGE=1` also generates one product image and saves it to `var/live_reconstruction.png`:
 
 ```bash
 MYLO_RUN_LIVE_AI=1 MYLO_LIVE_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg \
@@ -79,8 +96,9 @@ MYLO_RUN_LIVE_AI=1 MYLO_LIVE_PHOTO=../../openai-garment-intelligence/data/input/
 
 ## Known limitations
 
-- **Not verified against the real OpenAI API from the development environment.** Run the live test above. The default model `gpt-5.6` comes from the experiment script; set `MYLO_OPENAI_VISION_MODEL` if your account uses another model.
-- Bounding boxes from a vision model are approximate, so crops can include neighbouring garments (e.g. a tie over a jacket). Phase 3b adds clean reconstructed images; SAM 2 masks are a later option.
+- Analysis was verified live on 29 Nov 2026 (`gpt-5.6-sol`, about 24 s, about 5.2k tokens). **Image reconstruction has not yet been verified live through this code.** Run the live test with `MYLO_RUN_LIVE_IMAGE=1`.
+- The fidelity check measures colour only, not pattern spacing, buttons or shape. Visual review is still needed.
+- Bounding boxes from a vision model are approximate, so crops can include neighbouring garments (e.g. a tie over a jacket). SAM 2 masks are a later option.
 - Storage is local-filesystem only. An S3/MinIO backend is needed before deployment.
 - The daily quota counts uploads, not cost. Token usage is recorded per job in `processing_jobs.result.usage` for cost tracking.
 - HEIC photos (the iPhone default) are not accepted yet. Users must export as JPEG, or we add `pillow-heif`.
