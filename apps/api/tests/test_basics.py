@@ -24,6 +24,9 @@ def test_catalogue_uses_real_leaf_categories(api) -> None:
     assert tee["name"] == "Crew-neck T-shirt" and tee["group"] == "Tops" and tee["kind"] == "tshirt"
     assert tee["category_id"] == api.leaf_category_id(me.client, "T-shirts")
     assert not any(c["owned"] for b in cat for c in b["colours"])
+    assert tee["colours"][0]["title"] == "White crew-neck T-shirt"
+    boots = next(b for b in cat if b["key"] == "chelsea-boots")
+    assert boots["colours"][0]["title"] == "Brown Chelsea boots"
 
 
 def test_ticked_basics_join_the_wardrobe_once(api) -> None:
@@ -97,3 +100,22 @@ def test_every_catalogue_colour_has_a_family() -> None:
     for basic in CATALOGUE:
         for colour in basic.colours:
             assert families_from_name(colour.name), f"{basic.key}:{colour.key}"
+
+
+def test_men_women_and_unisex_basics(api) -> None:
+    me = api.sign_up_and_in()
+    cat = me.client.get(f"{API}/wardrobe/basics").json()
+    fits = {b["key"]: b["fit"] for b in cat}
+    assert set(fits.values()) == {"men", "women", "unisex"}
+    assert (
+        fits["crew-tee"] == "unisex" and fits["chinos"] == "men" and fits["slip-dress"] == "women"
+    )
+    groups = [b["group"] for b in cat]
+    assert "Dresses and jumpsuits" in groups and "Accessories" in groups
+    r = me.client.post(
+        f"{API}/wardrobe/basics", json={"picks": [{"key": "midi-skirt", "colour": "camel"}]}
+    )
+    skirt = r.json()["added"][0]
+    assert skirt["title"] == "Camel midi skirt"
+    assert skirt["category_id"] == api.leaf_category_id(me.client, "Skirts")
+    assert skirt["colour_families"] == ["beige"]

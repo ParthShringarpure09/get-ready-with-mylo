@@ -140,6 +140,114 @@ function Shape({ kind, d }: { kind: string; d: { line: string; detail: string } 
           <path d="M25 50 H40 M60 48 V52 M70 48 V52 M80 48 V52" {...seam} />
         </>
       );
+    case "tee-fitted":
+      return (
+        <>
+          <path d="M38 13 L27 17 L17 27 L24 35 L30 31 Q28 48 31 58 Q28 74 29 90 L71 90 Q72 74 69 58 Q72 48 70 31 L76 35 L83 27 L73 17 L62 13 Q50 22 38 13 Z" />
+          <path d="M39 13.5 Q50 23 61 13.5" {...seam} />
+        </>
+      );
+    case "cami":
+      return (
+        <>
+          <path d="M38 24 L40 7 M62 24 L60 7" fill="none" stroke={d.line} strokeWidth={2} strokeLinecap="round" />
+          <path d="M35 26 Q50 33 65 26 L70 46 Q66 62 69 90 L31 90 Q34 62 30 46 Z" />
+          <path d="M36 30 Q50 37 64 30" {...seam} />
+        </>
+      );
+    case "blouse":
+      return (
+        <>
+          <path d={BODY_LONG} />
+          <path d="M37 12.5 Q41 23 50 17 Q59 23 63 12.5 M50 17 V60 M9 70 Q14 74 20.5 72 M91 70 Q86 74 79.5 72" {...seam} />
+          {[26, 36, 46, 56].map((y) => <circle key={y} cx="50" cy={y} r="1.1" fill={d.detail} />)}
+        </>
+      );
+    case "cardigan":
+      return (
+        <>
+          <path d={BODY_LONG} />
+          <path d="M37 12.5 L50 46 L63 12.5 M50 46 V90 M27 84 H73 M9 72 L20 74 M91 72 L80 74" {...seam} />
+          {[54, 64, 74].map((y) => <circle key={y} cx="52.5" cy={y} r="1.4" fill={d.detail} />)}
+        </>
+      );
+    case "wide":
+      return (
+        <>
+          <path d="M29 8 L71 8 L84 93 L56 93 L50 36 L44 93 L16 93 Z" />
+          <path d="M29.5 14 H70.5 M50 14 V36 M37 30 L30 92 M63 30 L70 92" {...seam} />
+        </>
+      );
+    case "leggings":
+      return (
+        <>
+          <path d="M31 8 L69 8 L66 93 L55 93 L50 34 L45 93 L34 93 Z" />
+          <path d="M31.5 15 H68.5" {...seam} />
+        </>
+      );
+    case "skirt":
+      return (
+        <>
+          <path d="M35 12 L65 12 L80 88 L20 88 Z" />
+          <path d="M35.5 18 H64.5 M44 18 L38 88 M56 18 L62 88" {...seam} />
+        </>
+      );
+    case "skirt-mini":
+      return (
+        <>
+          <path d="M32 24 L68 24 L76 68 L24 68 Z" />
+          <path d="M32.5 30 H67.5 M50 30 V48 M36 31 Q40 40 46 38 M64 31 Q60 40 54 38" {...seam} />
+        </>
+      );
+    case "dress-tee":
+      return (
+        <>
+          <path d="M38 10 L26 14 L14 26 L22 35 L29 30 L28 52 L22 93 L78 93 L72 52 L71 30 L78 35 L86 26 L74 14 L62 10 Q50 19 38 10 Z" />
+          <path d="M39 10.5 Q50 20 61 10.5" {...seam} />
+        </>
+      );
+    case "dress-slip":
+      return (
+        <>
+          <path d="M38 22 L41 5 M62 22 L59 5" fill="none" stroke={d.line} strokeWidth={2} strokeLinecap="round" />
+          <path d="M36 23 Q50 30 64 23 L67 40 Q64 50 66 56 L77 95 L23 95 L34 56 Q36 50 33 40 Z" />
+          <path d="M34.5 56 Q50 60 65.5 56" {...seam} />
+        </>
+      );
+    case "trench":
+      return (
+        <>
+          <path d="M36 8 L22 12 Q14 15 13 24 L9 80 L20 82 L26 36 L23 97 L77 97 L74 36 L80 82 L91 80 L87 24 Q86 15 78 12 L64 8 Q50 16 36 8 Z" />
+          <rect x="25" y="52" width="50" height="5" fill={d.detail} stroke={d.line} strokeWidth={1.2} />
+          <path d="M36 8 L45 34 L50 28 L55 34 L64 8 M50 28 V97" {...seam} />
+          {[38, 46, 64].map((y) => <circle key={`a${y}`} cx="43" cy={y} r="1.4" fill={d.detail} />)}
+          {[38, 46, 64].map((y) => <circle key={`b${y}`} cx="57" cy={y} r="1.4" fill={d.detail} />)}
+        </>
+      );
+    case "boots-heel":
+      return (
+        <>
+          <path d="M36 16 H58 Q60 16 60 19 L60 52 Q76 56 87 66 Q93 71 90 77 H36 Z" />
+          <path d="M47 77 H91 V80 Q91 82 88 82 H47 Z M36 77 H46 L44.5 91 H37.5 Z" fill={d.detail} stroke={d.line} />
+          <path d="M55 20 V50" {...seam} />
+        </>
+      );
+    case "sandals":
+      return (
+        <>
+          <path d="M10 68 Q10 60 20 60 H84 Q94 60 94 68 Q94 75 84 75 H20 Q10 75 10 68 Z" fill={d.detail} stroke={d.line} />
+          <path d="M28 62 Q31 42 52 41 Q73 42 76 62 Z" />
+          <path d="M34 56 Q52 48 70 56" {...seam} />
+        </>
+      );
+    case "tote":
+      return (
+        <>
+          <path d="M37 40 Q37 14 50 14 Q63 14 63 40" fill="none" stroke={d.line} strokeWidth={3.2} strokeLinecap="round" />
+          <path d="M20 38 H80 L75 90 H25 Z" />
+          <path d="M22 46 H78" {...seam} />
+        </>
+      );
     default:
       return <path d={BODY_TEE} />;
   }

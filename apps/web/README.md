@@ -30,42 +30,53 @@ first-party and no CORS setup is needed.
 
 | Path | What it does |
 | --- | --- |
-| `/login` | Sign in or create an account |
-| `/upload` | Choose a photo (JPEG, PNG, WebP, HEIC); agree to OpenAI processing once; live progress while the worker analyses it |
-| `/review` | Each garment found: crop from your photo, editable name and category, details labelled *seen in photo* or *AI guess*, warning when mostly hidden; add to wardrobe or discard |
-| `/wardrobe` | Grid of garments (clean generated image when its colour check passed, else your photo, else a colour swatch); filter by category and availability; add a garment by hand |
-| `/wardrobe/[id]` | Switch between your photo and the generated image (always labelled as generated, with the colour-check result); rename; change availability; regenerate the image; delete |
-| `/search` | Describe what you want; results say whether they matched on words, meaning or looks; "More like this" |
-| Every page | **Ask Mylo** (bottom right): chat about what's in your wardrobe; answers show the garments as cards. Outfit ideas are not part of it yet |
-| `/account` | Download all your data (zip); delete your account (password + confirmation). Open it from your email address in the top bar |
+| `/login` | Sign in or create an account (Mylo on the card) |
+| `/home` | **The main screen: Mylo.** Ask about your wardrobe, or use the four actions, which run inside the conversation: **Add photo** (consent once, upload, Mylo lists the garments found, add or discard each), **Add receipt** (Mylo reads the clothes off a receipt photo or screenshot; tick and add; the receipt isn't kept), **Basic wardrobe** (a Men / Women / Mix starter set to tick), **Review** (anything waiting from earlier photos). Each card ends with the next useful step. Typing "add photo", "review" or "basics" runs the action. The conversation lasts for the browser session |
+| `/wardrobe` | Grid of garments (generated image when its colour check passed, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability; add by hand |
+| `/wardrobe/[id]` | Your photo or the generated image (always labelled, with the colour check); rename; availability; regenerate; delete |
+| `/basics` | The full basic wardrobe: every piece and colour, Men / Women / Mix (remembered on your profile), starter set |
+| `/upload`, `/review` | Full-page versions of Add photo and Review, for editing names and categories in detail |
+| `/account` | Your name (Mylo uses it to say hello); download all your data (zip); delete your account |
+| Every other page | Mylo in the bottom-right corner opens the same conversation as a pop-up (⌘K / Ctrl+K) |
+
+Navigation: the sidebar has Home and Wardrobe, plus a "Coming soon" section for
+features to come (Outfits). On phones: Home, Wardrobe, + (add photo), Review, You.
 
 ## Test without spending on OpenAI
 
-`apps/api/scripts/fake_worker.py` runs the worker with stand-in AI (a fixed
-formalwear example, no network). With the API, the fake worker and the web
-app running:
+Two development scripts in `apps/api/scripts/` stand in for OpenAI:
+`fake_worker.py` (photo analysis: a fixed formalwear example) and `fake_api.py`
+(the API with rule-based Mylo answers and a fixed Uniqlo receipt). Run them
+instead of the real worker and API:
 
 ```bash
-cd apps/web
-MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg \
-  uv run --project ../api --with playwright python e2e/smoke_test.py
+cd apps/api && uv run python scripts/fake_api.py        # port 8001
+cd apps/api && uv run python scripts/fake_worker.py
+cd apps/web && npm run dev
 ```
 
-It signs up, uploads, reviews, confirms and discards garments, opens the
-wardrobe and an item, changes availability, searches, checks a phone-sized
-layout, downloads the data export and deletes the account, saving screenshots
-to `e2e/screenshots/`. The first run
-may need `uv run --project ../api --with playwright playwright install chromium`.
+Then, from `apps/web`:
+
+```bash
+export MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg
+uv run --project ../api --with playwright python e2e/home_test.py    # Home and Mylo's actions
+uv run --project ../api --with playwright python e2e/smoke_test.py   # the full pages, export, delete
+```
+
+Screenshots go to `e2e/screenshots/`. The first run may need
+`uv run --project ../api --with playwright playwright install chromium`.
 
 ## Design
 
-A tailor's workroom: suit-cloth navy text on chalk-white, and one accent, the
-tape-measure rule under the header. Avenir Next (built into macOS) with
-system fallbacks; nothing is downloaded at build time.
+Neutral and quiet (Geist, near-white surfaces, ink buttons) with one accent:
+Mylo's warm-to-violet gradient, used only for Mylo himself, the Ask box and a
+thin light that slowly circles the four action buttons (static when the system
+asks for reduced motion). Garments added without a photo get flat drawings in
+their own colour.
 
 ## Known limitations
 
-- Basic by design: no outfit (Milo stylist) screens yet.
+- No outfit (Mylo styling) screens yet.
 - Client-side rendering throughout; the API enforces all access rules.
 - Pages poll for job progress every 2 s (upload) or 4 s (image generation);
   no live push.

@@ -28,7 +28,7 @@ export default function UploadPage() {
   const found = job?.capture_record_ids.length ?? 0;
 
   return (
-    <div className="col">
+    <div className="col roomy">
       <title>Add a photo · Mylo</title>
       <div className="head center">
         <div>

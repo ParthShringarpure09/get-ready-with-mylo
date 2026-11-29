@@ -2,18 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { api, ApiError, Basic, Item, json } from "@/lib/api";
+import { api, ApiError, Basic } from "@/lib/api";
+import { addPicks, Fit, FITS, pickKey as pick, saveFit, savedFit, shownFor, STARTER } from "@/lib/basics";
 import { GarmentArt } from "@/components/GarmentArt";
+import { useSession } from "@/components/Session";
 import { useToast } from "@/components/Toast";
 import { Check } from "@/components/Icons";
-
-const pick = (basic: string, colour: string) => `${basic}:${colour}`;
-
-/** A sensible first wardrobe, for "Pick a starter set". */
-const STARTER = [
-  "crew-tee:white", "crew-tee:black", "crew-tee:grey", "oxford:white", "crew-jumper:navy",
-  "hoodie:grey", "straight-jeans:mid-blue", "chinos:stone", "trainers:white",
-];
 
 function BasicCard({ basic, picked, toggle }: {
   basic: Basic; picked: Set<string>; toggle: (key: string) => void;
@@ -70,8 +64,12 @@ export default function BasicsPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { me } = useSession();
+  const [fit, setFit] = useState<Fit>(() => savedFit(me));
   const toast = useToast();
   const router = useRouter();
+
+  const chooseFit = (f: Fit) => { setFit(f); saveFit(me, f); };
 
   useEffect(() => {
     api<Basic[]>("/wardrobe/basics").then(setBasics)
@@ -80,9 +78,9 @@ export default function BasicsPage() {
 
   const groups = useMemo(() => {
     const out = new Map<string, Basic[]>();
-    for (const b of basics ?? []) out.set(b.group, [...(out.get(b.group) ?? []), b]);
+    for (const b of shownFor(fit, basics ?? [])) out.set(b.group, [...(out.get(b.group) ?? []), b]);
     return [...out.entries()];
-  }, [basics]);
+  }, [basics, fit]);
 
   const owned = useMemo(() => new Set((basics ?? []).flatMap((b) =>
     b.colours.filter((c) => c.owned).map((c) => pick(b.key, c.key)))), [basics]);
@@ -93,16 +91,13 @@ export default function BasicsPage() {
     return next;
   });
 
-  const starter = () => setPicked(new Set(STARTER.filter((k) => !owned.has(k))));
+  const starter = () => setPicked(new Set(STARTER[fit].filter((k) => !owned.has(k))));
 
   async function add() {
     setBusy(true);
     setError(null);
     try {
-      const picks = [...picked].map((k) => { const [key, colour] = k.split(":"); return { key, colour }; });
-      const out = await api<{ added: Item[]; skipped: number }>("/wardrobe/basics", {
-        method: "POST", body: json({ picks }),
-      });
+      const out = await addPicks(picked);
       const n = out.added.length;
       toast(n ? `Added ${n} ${n === 1 ? "basic" : "basics"} to your wardrobe.` : "Those are already in your wardrobe.");
       router.push("/wardrobe");
@@ -122,8 +117,15 @@ export default function BasicsPage() {
           <p className="sub">
             Tick the everyday pieces you own and pick their colours. They join your wardrobe straight away, no photos needed.
           </p>
+          <div className="fit-switch" role="radiogroup" aria-label="Show basics for">
+            {FITS.map((f) => (
+              <button key={f.key} role="radio" aria-checked={fit === f.key} onClick={() => chooseFit(f.key)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
           {basics && (
-            <button className="secondary" style={{ marginTop: 14 }} onClick={starter}>Pick a starter set</button>
+            <div><button className="secondary" style={{ marginTop: 12 }} onClick={starter}>Pick a starter set</button></div>
           )}
         </div>
       </div>

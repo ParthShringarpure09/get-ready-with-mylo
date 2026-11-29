@@ -45,7 +45,7 @@ Tables are found from the schema, not from a hand-written list: every table with
   - confirmed garments skip their product image (`reason: ai_paused`);
   - queued jobs wait (re-checked hourly, no attempt used up);
   - search falls back to keywords.
-- **Costs are estimates:** analysis $0.05, product image $0.25, text embedding $0.0001 per call. All are configurable. Check them against OpenAI's current prices and the token counts stored in `processing_jobs.result`.
+- **Costs are estimates:** analysis $0.02 (GPT-6.1 Terra), product image $0.08 (gpt-image-2.5 high), text embedding $0.0001, Mylo message $0.003 (GPT-6 Luna), receipt $0.02 per call. Until 29 Nov 2026 the defaults were gpt-5.6-sol and gpt-image-2 high, about 3–4× the cost. All are configurable. Check them against OpenAI's current prices and the token counts stored in `processing_jobs.result`.
 - **Not recorded:** search-query embeddings (about $0.000002 each). They are still skipped once the cap is reached.
 
 Month to date: `SELECT sum(estimated_cost_usd) FROM app.ai_usage_events WHERE created_at >= date_trunc('month', now() AT TIME ZONE 'UTC')`.

@@ -88,6 +88,7 @@ class BasicColourOut(BaseModel):
     key: str
     name: str
     hex: str
+    title: str  # the garment's name once added: "White crew-neck T-shirt"
     owned: bool
 
 
@@ -98,6 +99,7 @@ class BasicOut(BaseModel):
     category_id: uuid.UUID
     category: str
     kind: str
+    fit: Literal["men", "women", "unisex"]
     colours: list[BasicColourOut]
 
 

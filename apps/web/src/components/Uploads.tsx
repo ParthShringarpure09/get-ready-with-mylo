@@ -20,6 +20,8 @@ interface UploadState {
   running: boolean;
   choose: (f: File | undefined) => void;
   send: () => Promise<void>;
+  /** Choose and upload in one step (Mylo's "Add photo"). Resolves to the job id. */
+  start: (f: File) => Promise<string | null>;
 }
 
 const Ctx = createContext<UploadState | null>(null);
@@ -78,7 +80,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         if (stop) return;
         setJob(j);
         if (!done(j)) { timer = setTimeout(tick, 2000); return; }
-        if (pathRef.current !== "/upload") {
+        // On Add photo and Home the progress is already on screen.
+        if (pathRef.current !== "/upload" && pathRef.current !== "/home") {
           const n = j.capture_record_ids.length;
           if (j.status === "FAILED") toast("Photo analysis failed. Open Add photo to try again.", "error");
           else toast(n ? `Mylo found ${n} ${n === 1 ? "garment" : "garments"}. They're waiting in Review.` : "Mylo didn't find any garments in that photo.");
@@ -105,8 +108,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const send = useCallback(async () => {
-    if (!file) return;
+  const upload_ = useCallback(async (f: File): Promise<string | null> => {
     setBusy(true);
     setError(null);
     try {
@@ -116,19 +118,26 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         await refresh();
       }
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", f);
       setJob(null);
-      setUpload(await api<UploadOut>("/uploads", { method: "POST", body: form }));
+      const out = await api<UploadOut>("/uploads", { method: "POST", body: form });
+      setUpload(out);
+      return out.job_id;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Upload failed. Check the API is running.");
+      return null;
     } finally {
       setBusy(false);
     }
-  }, [file, me, refresh]);
+  }, [me, refresh]);
+
+  const send = useCallback(async () => { if (file) await upload_(file); }, [file, upload_]);
+
+  const start = useCallback((f: File) => { choose(f); return upload_(f); }, [choose, upload_]);
 
   const running = busy || (!!upload && !done(job));
   return (
-    <Ctx.Provider value={{ file, fileName, preview, upload, job, busy, error, running, choose, send }}>
+    <Ctx.Provider value={{ file, fileName, preview, upload, job, busy, error, running, choose, send, start }}>
       {children}
     </Ctx.Provider>
   );

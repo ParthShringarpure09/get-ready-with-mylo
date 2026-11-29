@@ -401,3 +401,143 @@ label { display: block; font-weight: 600; font-size: 0.8125rem; margin-bottom: 6
   .my-greet { left: 12px; right: 12px; width: auto; bottom: calc(var(--tabs-h) + 14px); }
   .my-fab { display: none; }
 }
+
+/* ======================================================================
+   Home: Mylo as the main screen
+   ====================================================================== */
+
+.page.home-page { max-width: 880px; padding-bottom: 0; }
+.home { display: flex; flex-direction: column; min-height: calc(100vh - 26px); }
+.home.empty { justify-content: center; padding-bottom: 8vh; }
+
+.home-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; }
+.home-fig { position: relative; width: 132px; height: 150px; margin-bottom: 6px; }
+.home-fig::before { /* soft light behind Mylo */
+  content: ""; position: absolute; inset: 18% -40% -6% -40%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(246,181,68,.28), rgba(240,122,138,.16) 45%, rgba(124,92,255,.10) 70%, transparent);
+  filter: blur(6px);
+}
+.home-fig img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 12px 16px rgba(40,30,20,.16));
+  animation: home-rise .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes home-rise { from { opacity: 0; transform: translateY(10px); } }
+.home-hero h1 { font-size: clamp(1.75rem, 3.4vw, 2.25rem); font-weight: 650; letter-spacing: -0.035em; margin: 0; }
+.home-sub { color: var(--muted); margin: 8px 0 26px; font-size: 1rem; }
+.home-hero .my-composer { width: 100%; max-width: 720px; padding: 0; }
+.home-hero .my-ask { padding: 10px 10px 10px 16px; border-radius: 18px; box-shadow: 0 14px 40px -18px rgba(124,92,255,.45); }
+.home-hero .my-ask::before { border-radius: 18px; }
+.home-hero .my-ask textarea { font-size: 1rem; }
+.home-hero .my-send { width: 40px; height: 40px; border-radius: 12px; }
+.home-hero .my-composer small { margin-top: 10px; }
+
+.home-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 14px 2px 12px;
+  background: linear-gradient(var(--bg) 70%, transparent); }
+.home-head b { font-size: 0.9375rem; font-weight: 650; }
+.home-thread { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 8px 0 24px; }
+.home-thread .my-user { max-width: 72%; }
+.home-thread .my-reply-body { font-size: 0.90625rem; }
+.home-dock { position: sticky; bottom: 0; z-index: 5; padding: 14px 0 16px; display: grid; gap: 12px;
+  background: linear-gradient(transparent, var(--bg) 26%); }
+.home-dock .my-composer { padding: 0; }
+
+/* ---------- the four actions, each with a slow travelling light ---------- */
+
+@property --glow-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+
+.my-actions { display: grid; gap: 10px; width: 100%; }
+.my-actions.large { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 720px; margin-top: 22px; }
+.my-actions.small { grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px; }
+
+.glow {
+  position: relative; isolation: isolate; height: auto; padding: 12px 12px; border-radius: 14px; text-align: left;
+  display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(20,20,40,.04); transition: transform .15s, box-shadow .15s;
+}
+.glow:hover { background: var(--surface); transform: translateY(-1px); box-shadow: 0 0 0 1px var(--line-2), 0 10px 24px -14px rgba(60,40,120,.35); }
+.glow::before { /* a thin streak of the Mylo gradient that circles the border */
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: -1;
+  background: conic-gradient(from var(--glow-a), transparent 0deg 250deg, rgba(246,181,68,.0) 255deg,
+    #f6b544 290deg, #f07a8a 318deg, #7c5cff 342deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: glow-turn 6s linear infinite; animation-delay: var(--delay, 0s); opacity: .85;
+}
+.glow:hover::before { opacity: 1; animation-duration: 3.5s; }
+@keyframes glow-turn { to { --glow-a: 360deg; } }
+.glow-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, #fff6e6, #fdeef0 50%, #f1edff); color: #5b47d6; }
+.glow-text { display: grid; min-width: 0; line-height: 1.25; }
+.glow-text b { font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.glow-text small { font-size: 0.75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glow-n { position: absolute; top: 8px; right: 8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--ink); color: #fff; font-size: 0.6875rem; font-weight: 650; display: grid; place-items: center; }
+.my-actions.small .glow { padding: 6px 12px 6px 6px; border-radius: 12px; gap: 7px; }
+.my-actions.small .glow-ico { width: 26px; height: 26px; border-radius: 8px; }
+.my-actions.small .glow-text b { font-size: 0.8125rem; }
+.my-actions.small .glow-n { position: static; margin-left: 2px; }
+.my-panel-actions { padding: 8px 14px 0; border-top: 1px solid var(--line); }
+.my-panel-actions .my-actions.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- cards inside the conversation ---------- */
+
+.my-reply.card .my-reply-body { background: var(--surface); border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--line); }
+.my-reply.card .my-reply-body > p:first-child { margin-top: 0; }
+.my-reply.card .my-thinking { padding-left: 0; }
+.my-user { display: flex; flex-direction: column; gap: 6px; }
+.my-user-img { width: 140px; max-height: 180px; object-fit: cover; border-radius: 10px; align-self: flex-end; }
+.my-small { font-size: 0.75rem; color: var(--muted); margin: 6px 0 0; }
+.bad { color: var(--bad); }
+.my-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.my-next .my-chip { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: var(--ink); }
+.my-card-actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.my-card-actions button { height: 34px; font-size: 0.8125rem; }
+.my-row.static:hover { box-shadow: 0 0 0 1px var(--line); }
+.my-row.gone { opacity: .55; }
+.my-thumb.photo img { object-fit: cover; mix-blend-mode: normal; }
+.my-row-actions { display: flex; gap: 6px; flex: none; }
+.my-icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; background: var(--surface); color: var(--muted); box-shadow: 0 0 0 1px var(--line-2); }
+.my-icon-btn:hover { background: var(--well); color: var(--ink); }
+.my-add { height: 30px; padding: 0 12px; font-size: 0.8125rem; border-radius: 8px; }
+.my-row.pickable { width: 100%; height: auto; font: inherit; text-align: left; color: var(--ink); cursor: pointer; }
+.my-row.pickable:hover { background: var(--surface); }
+.my-row.pickable[aria-pressed="false"] { opacity: .6; }
+.my-check { width: 20px; height: 20px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.my-row.pickable[aria-pressed="true"] .my-check { background: var(--ink); box-shadow: none; }
+
+.my-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 10px; }
+.my-pick { position: relative; height: auto; padding: 8px; border-radius: 12px; display: grid; gap: 6px; justify-items: center;
+  background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); font-weight: 500; text-align: center; }
+.my-pick:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--line-2); }
+.my-pick[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--ink); }
+.my-pick:disabled { opacity: .5; }
+.my-pick-art { width: 100%; aspect-ratio: 1; border-radius: 8px; background: var(--well); display: grid; place-items: center; }
+.my-pick-art .garment-art { width: 70%; height: 70%; filter: none; }
+.my-pick-name { font-size: 0.75rem; line-height: 1.25; }
+.my-pick-tick { position: absolute; top: 12px; right: 12px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
+.my-pick[aria-pressed="true"] .my-pick-tick, .my-pick:disabled .my-pick-tick { background: var(--ink); }
+
+/* Men / Women / Mix */
+.fit-switch { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); margin-top: 16px; }
+.fit-switch button { height: 32px; padding: 0 18px; border-radius: 9px; background: transparent; color: var(--muted); box-shadow: none; font-size: 0.84375rem; }
+.fit-switch button:hover { background: transparent; color: var(--ink); }
+.fit-switch button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(20,20,40,.1), 0 0 0 1px var(--line); }
+.fit-switch.small { margin-top: 8px; }
+.fit-switch.small button { height: 28px; padding: 0 14px; font-size: 0.78125rem; }
+
+/* the wardrobe's "Add a photo" tile is a button */
+button.tile { display: block; width: 100%; height: auto; padding: 0; text-align: left; font: inherit; color: inherit; background: transparent; }
+button.tile:hover { background: transparent; }
+
+/* Add photo: sit a little lower on the page */
+.col.roomy { padding-top: 6vh; }
+
+@media (max-width: 820px) {
+  .home { min-height: calc(100vh - 140px); }
+  .my-actions.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .my-actions.small { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-dock { bottom: var(--tabs-h); }
+  .home-thread .my-user { max-width: 86%; }
+  .col.roomy { padding-top: 2vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow::before { animation: none; background: conic-gradient(from 200deg, transparent 0 250deg, #f6b544 290deg, #f07a8a 318deg, #7c5cff 342deg, transparent); }
+}

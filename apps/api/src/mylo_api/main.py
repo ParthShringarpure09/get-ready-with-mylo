@@ -14,6 +14,7 @@ from mylo_api.core.errors import install_error_handlers
 from mylo_api.core.logs import configure_logging
 from mylo_api.core.middleware import RequestContextMiddleware, SecurityHeadersMiddleware
 from mylo_api.db.session import engine
+from mylo_api.receipts.routes import router as receipts_router
 from mylo_api.search.routes import router as search_router
 from mylo_api.wardrobe.routes import router as wardrobe_router
 
@@ -48,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(capture_router, prefix=API_PREFIX)
     app.include_router(search_router, prefix=API_PREFIX)
     app.include_router(assistant_router, prefix=API_PREFIX)
+    app.include_router(receipts_router, prefix=API_PREFIX)
 
     # Added last = outermost. Security headers wrap everything, including
     # the 500 response the request-context middleware writes for a crash.

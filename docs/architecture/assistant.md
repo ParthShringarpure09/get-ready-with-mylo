@@ -49,9 +49,9 @@ Families: black, white, cream, beige, brown, grey, navy, blue, teal, green, oliv
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `MYLO_OPENAI_CHAT_MODEL` | the vision model | A smaller, cheaper model is usually enough: it only phrases answers from tool results. |
+| `MYLO_OPENAI_CHAT_MODEL` | `gpt-6-luna` | The cheapest tier is enough: it only phrases answers from tool results. Set it empty to use the vision model. |
 | `MYLO_ASSISTANT_MESSAGES_PER_USER_PER_DAY` | `50` | Daily message limit |
-| `MYLO_AI_COST_ASSISTANT_MESSAGE_USD` | `0.01` | Per-message estimate for the spending cap; check against real usage (logged per turn as `input_tokens` / `output_tokens`) |
+| `MYLO_AI_COST_ASSISTANT_MESSAGE_USD` | `0.003` | Per-message estimate for the spending cap; check against real usage (logged per turn as `input_tokens` / `output_tokens`) |
 
 ## Testing
 

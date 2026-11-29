@@ -90,22 +90,35 @@ class Settings(BaseSettings):
 
     # --- Garment intelligence (OpenAI) ---------------------------------
     openai_api_key: str | None = None
-    openai_vision_model: str = "gpt-5.6"
+    # Checked against the golden set (python -m mylo_api.evaluation) before
+    # each change. Prices, Nov 2026: Terra $1/$5 per 1M tokens, roughly 1 cent
+    # a photo; gpt-5.6 Sol was $5/$30.
+    openai_vision_model: str = "gpt-6.1-terra"
     # Longest side sent to the vision model; smaller = cheaper and faster.
     analysis_max_side: int = 2048
     # Clean product images for confirmed garments (Phase 3b).
     reconstruction_enabled: bool = True
-    openai_image_model: str = "gpt-image-2"
+    # gpt-image-2.5 "high" uses the token budget gpt-image-2 spent at medium:
+    # about $0.04 per 1024x1536 image instead of about $0.17. Sunburst is the
+    # slower, higher-rated variant at the same price; images are made in the
+    # background, so speed doesn't matter. Compare models on your own garments
+    # with scripts/compare_image_models.py before changing this.
+    openai_image_model: str = "gpt-image-2.5-sunburst"
     reconstruction_size: str = "1024x1536"
     reconstruction_quality: str = "high"
     reconstructions_per_user_per_day: int = 30
 
     # --- Wardrobe assistant (chat) -------------------------------------
-    # Chat model; defaults to the vision model (known to work on the account).
-    # A smaller, cheaper model is usually enough: it only phrases answers
-    # from tool results.
-    openai_chat_model: str | None = None
+    # Chat model: the cheapest tier is enough, as it only phrases answers from
+    # tool results (GPT-6 Luna, $0.10/$0.50 per 1M tokens). Empty = use the
+    # vision model.
+    openai_chat_model: str | None = "gpt-6-luna"
     assistant_messages_per_user_per_day: int = 50
+
+    # --- Receipts (add garments from a receipt photo) --------------------
+    # Empty = the vision model. Receipts are mostly text, so a cheap tier works.
+    openai_receipt_model: str | None = None
+    receipts_per_user_per_day: int = 20
 
     # --- AI spending cap ------------------------------------------------
     # Ceiling on estimated OpenAI spend across ALL users per calendar month
@@ -116,10 +129,11 @@ class Settings(BaseSettings):
     ai_monthly_budget_usd: float = 50.0
     # Conservative per-call estimates (USD). Check them against OpenAI's
     # current prices and the token counts recorded in processing_jobs.result.
-    ai_cost_photo_analysis_usd: float = 0.05
-    ai_cost_reconstruction_usd: float = 0.25
+    ai_cost_photo_analysis_usd: float = 0.02
+    ai_cost_reconstruction_usd: float = 0.08
     ai_cost_text_embedding_usd: float = 0.0001
-    ai_cost_assistant_message_usd: float = 0.01
+    ai_cost_assistant_message_usd: float = 0.003
+    ai_cost_receipt_reading_usd: float = 0.02
     # How long a job waits before re-checking the budget.
     ai_budget_retry_seconds: int = 3600
 

@@ -18,7 +18,7 @@ Nothing reaches the wardrobe without the user confirming it.
 When a garment is confirmed, a `GARMENT_RECONSTRUCTION` job is queued, unless the garment was flagged `needs_better_photo` or the user's daily image limit (30) is reached. The worker:
 
 1. Builds a prompt from **facts only**: user corrections first, then attributes the analysis marked `observed`. Inferred and unknown details are not given as facts, and the model is told to keep unseen areas plain rather than invent buttons, pockets or logos.
-2. Calls the OpenAI Image API (edit endpoint, `gpt-image-2` by default) with the original photo and the garment crop as references (`input_fidelity="high"` where supported).
+2. Calls the OpenAI Image API (edit endpoint, `gpt-image-2.5-sunburst` by default) with the original photo and the garment crop as references (`input_fidelity="high"` where supported).
 3. Stores the PNG as a `garment_assets` row with `asset_type = PROCESSED` and `model_version = "<model>|<prompt version>"`.
 4. Runs a **colour-fidelity check** (CIEDE2000, ΔE00) between the generated garment's dominant colour (white studio background removed) and a reference colour. In order of trust:
    - **`user_hex`**: a colour the owner set in their corrections.

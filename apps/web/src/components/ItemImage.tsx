@@ -44,7 +44,7 @@ export function SwatchField({ hex }: { hex?: string }) {
 
 /** Basics (ticked, not photographed) are drawn: their kind and colour. */
 export function basicArt(item: Item): { kind: string; hex: string } | null {
-  const kind = item.attributes?.basic_kind;
+  const kind = item.attributes?.basic_kind ?? item.attributes?.art_kind;
   const hex = itemColour(item);
   return typeof kind === "string" && hex ? { kind, hex } : null;
 }

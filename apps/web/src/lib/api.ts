@@ -139,7 +139,7 @@ export function groupCategories(all: Category[]) {
 }
 
 // Basic wardrobe: everyday garments to tick instead of photographing.
-export interface BasicColour { key: string; name: string; hex: string; owned: boolean }
+export interface BasicColour { key: string; name: string; hex: string; title: string; owned: boolean }
 export interface Basic {
   key: string;
   name: string;
@@ -147,5 +147,6 @@ export interface Basic {
   category_id: string;
   category: string;
   kind: string;
+  fit: "men" | "women" | "unisex";
   colours: BasicColour[];
 }

@@ -62,8 +62,8 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_LOGIN_MAX_ATTEMPTS_PER_EMAIL` | `10` | Per 15-minute window |
 | `MYLO_LOGIN_MAX_ATTEMPTS_PER_IP` | `50` | Per 15-minute window |
 | `MYLO_OPENAI_API_KEY` | *(required by the worker)* | Garment analysis |
-| `MYLO_OPENAI_VISION_MODEL` | `gpt-5.6` | Vision model id |
-| `MYLO_OPENAI_IMAGE_MODEL` | `gpt-image-2` | Product-image reconstruction |
+| `MYLO_OPENAI_VISION_MODEL` | `gpt-6.1-terra` | Photo analysis (check with the golden set before changing) |
+| `MYLO_OPENAI_IMAGE_MODEL` | `gpt-image-2.5-sunburst` | Product-image reconstruction (compare with `scripts/compare_image_models.py`) |
 | `MYLO_RECONSTRUCTION_ENABLED` | `true` | Generate images for confirmed garments |
 | `MYLO_RECONSTRUCTIONS_PER_USER_PER_DAY` | `30` | Cost guardrail |
 | `MYLO_STORAGE_BACKEND` | `local` | `local` or `s3` (S3, R2, MinIO) |
@@ -71,10 +71,12 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_S3_BUCKET`, `MYLO_S3_ENDPOINT_URL`, `MYLO_S3_REGION` | | S3 settings (endpoint only for MinIO/R2) |
 | `MYLO_S3_ACCESS_KEY_ID`, `MYLO_S3_SECRET_ACCESS_KEY` | | Or the standard `AWS_*` variables |
 | `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
-| `MYLO_OPENAI_CHAT_MODEL` | vision model | Wardrobe assistant model (docs/architecture/assistant.md) |
+| `MYLO_OPENAI_CHAT_MODEL` | `gpt-6-luna` | Wardrobe assistant model; empty = the vision model (docs/architecture/assistant.md) |
 | `MYLO_ASSISTANT_MESSAGES_PER_USER_PER_DAY` | `50` | Assistant daily message limit |
+| `MYLO_OPENAI_RECEIPT_MODEL` | vision model | Reading receipts (docs/architecture/receipts.md) |
+| `MYLO_RECEIPTS_PER_USER_PER_DAY` | `20` | Receipt reading daily limit |
 | `MYLO_AI_MONTHLY_BUDGET_USD` | `50` | Global cap on estimated AI spend per calendar month (all users) |
-| `MYLO_AI_COST_*_USD` | `0.05` / `0.25` / `0.0001` | Per-call estimates: photo analysis / product image / text embedding |
+| `MYLO_AI_COST_*_USD` | `0.02` / `0.08` / `0.0001` / `0.003` / `0.02` | Per-call estimates: photo analysis / product image / text embedding / Mylo message / receipt |
 | `MYLO_LOG_LEVEL`, `MYLO_LOG_JSON` | `INFO`, on in production | JSON lines with request ids |
 | `MYLO_EXPOSE_DOCS` | off in production | `/docs`, `/redoc`, `/openapi.json` |
 | `MYLO_TRUSTED_PROXY_HOPS` | `0` | Proxies that append to `X-Forwarded-For` (1 behind a load balancer) |
@@ -170,7 +172,9 @@ All routes are under `/api/v1`. Errors always look like
 | GET | `/wardrobe/items/{id}/image` | session | `?variant=original` (photo crop, default) or `generated` (AI product image) |
 | POST | `/wardrobe/items/{id}/reconstruct` | session + CSRF | Regenerate the clean product image |
 | GET | `/wardrobe/basics` | session | Basic wardrobe: everyday garments (T-shirts, jeans…) with colours, each marked `owned` |
-| POST | `/wardrobe/basics` | session + CSRF | `{picks: [{key, colour}]}` (1–60): adds ticked basics as manual items; ones already owned are skipped |
+| POST | `/wardrobe/basics` | session + CSRF | `{picks: [{key, colour}]}` (1–60): adds ticked basics as manual items; ones already owned are skipped. Each basic has `fit`: `men`, `women` or `unisex` |
+| POST | `/receipts/read` | session + CSRF | Receipt photo (multipart `file`): the wearable lines found, for the owner to tick. Needs AI consent; one paid call; nothing is stored |
+| POST | `/receipts/add` | session + CSRF | `{store?, purchase_date?, lines: [{name, category_id, colour_name?, colour_hex?, size?, price?, currency?}]}` (1–50): adds the ticked lines as manual items |
 | POST | `/uploads` | session + CSRF | Photo upload, returns `job_id` (see `docs/architecture/garment-capture.md`) |
 | GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
 | GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |

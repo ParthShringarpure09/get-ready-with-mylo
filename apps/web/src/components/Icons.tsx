@@ -93,3 +93,14 @@ export const Tee = (p: P) => (
     <path d="M9 4.5 5 6 2.8 9.6l3 1.8L7 10.5V20h10v-9.5l1.2.9 3-1.8L19 6l-4-1.5a3 3 0 0 1-6 0z" />
   </Svg>
 );
+export const Home = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6h-6v6H5.5A1.5 1.5 0 0 1 4 19z" />
+  </Svg>
+);
+export const Receipt = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" />
+    <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+  </Svg>
+);
