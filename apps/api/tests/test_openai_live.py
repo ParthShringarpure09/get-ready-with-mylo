@@ -69,7 +69,7 @@ def test_real_reconstruction_of_first_clear_garment() -> None:
     garment = next(
         g
         for g in analysis.garments
-        if g.visibility not in LOW_VISIBILITY and not g.cut_off_by_frame
+        if g.is_main_subject and g.visibility not in LOW_VISIBILITY and not g.cut_off_by_frame
     )
     b = garment.bbox
     crop, _, _ = images.crop_normalised(original, b.x, b.y, b.w, b.h)

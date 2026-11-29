@@ -136,7 +136,7 @@ export default function ItemPage() {
           )}
           {rec?.status === "FAILED" && <p className="notice error small">Image generation failed: {rec.error}</p>}
           {rec?.status === "NOT_QUEUED" && rec.reason === "needs_better_photo" && (
-            <p className="notice warn small">No product image: the garment was mostly hidden in the photo.</p>
+            <p className="notice warn small">No product image yet: the garment was mostly hidden in the photo. Use &ldquo;Generate image&rdquo; to make one anyway.</p>
           )}
           {rec?.status === "NOT_QUEUED" && rec.reason === "daily_limit" && (
             <p className="notice warn small">No product image yet: today's image limit was reached. Generate it tomorrow.</p>

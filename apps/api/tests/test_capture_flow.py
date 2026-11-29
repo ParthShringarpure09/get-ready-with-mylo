@@ -296,9 +296,10 @@ def test_backoff_schedule(api, storage, test_db_engine, monkeypatch) -> None:
     [
         ("full", False, False),
         ("mostly", False, False),
-        ("partial", False, True),
+        ("partial", False, False),
         ("minimal", False, True),
-        ("full", True, True),
+        ("full", True, False),  # cut off by the frame: still gets a product image
+        ("partial", True, False),
     ],
 )
 def test_needs_better_photo_rule(api, storage, run_worker, visibility, cut_off, flagged) -> None:
@@ -332,3 +333,29 @@ def test_iphone_heic_photo_is_accepted_and_stored_as_jpeg(api, storage) -> None:
     with Image.open(io.BytesIO(stored)) as out:
         assert out.format == "JPEG" and out.size == (300, 400)
         assert dict(out.getexif()) == {}
+
+
+def test_incidental_items_are_not_catalogued(api, storage, run_worker, test_db_engine) -> None:
+    """The photographer's sandals or trouser leg at the edge of the frame are
+    not wardrobe items, even though the model lists them."""
+    from capture_helpers import FORMALWEAR
+
+    analysis = FORMALWEAR.model_copy(deep=True)
+    analysis.garments[0].is_main_subject = False
+    ignored = analysis.garments[0].name
+    me = consenting(api)
+    upload(me)
+    run_worker(FakeAnalyzer(analysis))
+
+    names = {c["garment"]["name"] for c in me.client.get(f"{API}/captures").json()}
+    assert ignored not in names
+    assert len(names) == len(analysis.garments) - 1
+    with test_db_engine.connect() as conn:
+        result = conn.scalar(
+            text(
+                "SELECT result FROM app.processing_jobs WHERE user_id = :u "
+                "AND kind = 'GARMENT_PHOTO_ANALYSIS'"
+            ),
+            {"u": me.user_id},
+        )
+    assert result["ignored_incidental"] == [ignored]

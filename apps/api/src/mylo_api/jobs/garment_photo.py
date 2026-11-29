@@ -32,7 +32,11 @@ SOURCE_TYPE = "GARMENT_PHOTO"
 # record but flag it so the app asks for a better photo. "partial" was added
 # after the first live run (29 Nov 2026), where a mostly hidden waistcoat and
 # a jacket inside a garment bag came back as "partial", not "minimal".
-LOW_VISIBILITY = {"minimal", "partial"}
+# Below this, too much of the garment is invented to make a product image
+# automatically (the user can still ask for one). Partly visible or cut-off
+# garments still get one: the image model fills in hidden parts, the image is
+# always labelled as generated, and the colour check still applies.
+LOW_VISIBILITY = {"minimal"}
 
 
 def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Storage) -> None:
@@ -79,6 +83,9 @@ def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Sto
             **provenance,
             "capture_record_ids": capture_ids,
             "garment_count": len(capture_ids),
+            "ignored_incidental": [
+                g.name for g in outcome.analysis.garments if not g.is_main_subject
+            ],
             "usage": outcome.usage,
             "image_notes": outcome.analysis.image_notes,
         },
@@ -89,11 +96,13 @@ def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Sto
 def _write_captures(db, job, upload, original, outcome, provenance, storage) -> list[str]:
     capture_ids = []
     for index, garment in enumerate(outcome.analysis.garments):
+        if not garment.is_main_subject:
+            continue  # incidental (e.g. the photographer's sandals); listed in the job result
         b = garment.bbox
         crop, cw, ch = images.crop_normalised(original, b.x, b.y, b.w, b.h)
         key = crop_key(job.user_id, job.id, index)
         storage.put(key, crop)
-        needs_better_photo = garment.visibility in LOW_VISIBILITY or garment.cut_off_by_frame
+        needs_better_photo = garment.visibility in LOW_VISIBILITY
         record = CaptureRecord(
             user_id=job.user_id,
             source_type=SOURCE_TYPE,

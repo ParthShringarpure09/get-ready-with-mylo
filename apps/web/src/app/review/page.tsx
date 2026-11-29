@@ -39,10 +39,15 @@ function CaptureCard({
     <article className="panel review" aria-label={g.name}>
       <img className="review-img" src={`${API}/captures/${capture.id}/image`} alt={`Crop of ${g.name} from your photo`} />
       <div className="stack">
-        {capture.needs_better_photo && (
+        {capture.needs_better_photo ? (
           <p className="notice warn" style={{ margin: 0 }}>
-            Mostly hidden in this photo ({g.visibility} view{g.cut_off_by_frame ? ", cut off by the frame" : ""}).
-            Details below may be incomplete, and no product image will be generated. A clearer photo would help.
+            Mostly hidden in this photo, so no product image will be made automatically. Details below may be
+            incomplete. You can still make one from the garment&apos;s page, or upload a clearer photo.
+          </p>
+        ) : (g.visibility === "partial" || g.cut_off_by_frame) && (
+          <p className="muted small" style={{ margin: 0 }}>
+            Partly {g.cut_off_by_frame ? "outside the photo" : "hidden"}: anything not visible is marked
+            &ldquo;Not visible&rdquo;, and the product image fills in the hidden parts.
           </p>
         )}
         <div className="row">

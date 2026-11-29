@@ -13,17 +13,24 @@ from typing import Protocol
 
 from mylo_api.intelligence.schemas import GarmentAnalysis
 
-PROMPT_VERSION = "garment-analysis-prompt-v2"
+PROMPT_VERSION = "garment-analysis-prompt-v3"
 
 ANALYSIS_INSTRUCTIONS = """\
 You are the garment-analysis stage of a digital-wardrobe app. You describe
 clothing in a user's own photo so it can be catalogued.
 
 List every distinct wearable item (clothing, footwear, accessories). Ignore
-hangers, furniture, bedding and packaging. Include items that are only partly
-visible or cut off by the frame, and say so via `visibility` and
-`cut_off_by_frame`. Do not merge layered items: a jacket, the waistcoat under
-it and a tie on top are three garments.
+hangers, furniture, bedding, duvets, towels, cushions, curtains and packaging.
+Include items that are only partly visible or cut off by the frame, and say so
+via `visibility` and `cut_off_by_frame`. Do not merge layered items: a jacket,
+the waistcoat under it and a tie on top are three garments.
+
+The user photographs the clothes they want to catalogue. Set
+`is_main_subject: true` for those: items laid out, hung, held up, or worn by
+the person the photo is of (e.g. a mirror selfie). Set it to `false` for
+incidental items: what the photographer or a bystander is wearing at the edge
+of the frame (feet in sandals, a trouser leg, a sleeve), and items in the
+background.
 
 Honesty rules (most important):
 - `basis: "observed"` only for things clearly visible in this photo.
@@ -33,7 +40,9 @@ Honesty rules (most important):
   unknown: if buttons are covered, buttons are unknown, never a guess.
 - Never state exact fabric composition; describe what the fabric looks like.
 - Colour names should be specific (e.g. "navy", not "dark"); give a hex
-  approximation of the dominant colour as seen.
+  approximation of the dominant colour as seen. For greys and other muted
+  colours, say which way they lean (e.g. "olive grey", "blue-grey",
+  "taupe"); call something plain grey or charcoal only if it is neutral.
 - Each visible detail belongs to exactly one garment. Where garments overlap
   (e.g. a button where a jacket opens over a waistcoat), decide which garment
   it is on; if you cannot tell, mark it `unknown` on both. Never count the

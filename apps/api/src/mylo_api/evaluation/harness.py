@@ -196,7 +196,8 @@ def run_evaluation(
             progress(f"{photo.file} run {i + 1}/{repeats}")
             outcome: AnalysisOutcome = analyzer.analyse(small)
             model, prompt = outcome.model, outcome.prompt_version
-            score = score_run(photo, outcome.analysis.garments, i + 1)
+            kept = [g for g in outcome.analysis.garments if g.is_main_subject]
+            score = score_run(photo, kept, i + 1)  # what the app catalogues
             score.input_tokens = outcome.usage.get("input_tokens", 0)
             score.output_tokens = outcome.usage.get("output_tokens", 0)
             runs.append(score)

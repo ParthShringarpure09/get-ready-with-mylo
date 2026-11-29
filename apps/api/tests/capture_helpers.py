@@ -30,6 +30,7 @@ def _garment(name, category, bbox, visibility="full", **extra):
         "name": name,
         "category": category,
         "is_accessory": category == "Ties",
+        "is_main_subject": True,
         "bbox": dict(zip("xywh", bbox, strict=True)),
         "visibility": visibility,
         "cut_off_by_frame": False,

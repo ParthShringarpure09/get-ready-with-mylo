@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ANALYSIS_SCHEMA_VERSION = "garment-analysis-v1"
+ANALYSIS_SCHEMA_VERSION = "garment-analysis-v2"  # v2: is_main_subject
 
 # Must match the v1 leaf categories seeded by migration 4c2e9a7b1d05
 # (enforced by tests/test_intelligence_unit.py).
@@ -95,6 +95,10 @@ class Garment(_Strict):
     name: str
     category: LeafCategory
     is_accessory: bool
+    # False for incidental items: worn by someone at the edge of the frame
+    # (the photographer's feet or legs), or in the background. These are
+    # not catalogued.
+    is_main_subject: bool
     bbox: Box
     visibility: Visibility
     cut_off_by_frame: bool
