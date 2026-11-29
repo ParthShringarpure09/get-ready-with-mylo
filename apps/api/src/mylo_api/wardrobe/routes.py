@@ -8,6 +8,8 @@ from typing import Any
 from fastapi import APIRouter, Query, Response, status
 
 from mylo_api.auth.deps import Auth, DbSession
+from mylo_api.core.errors import not_found
+from mylo_api.media.storage import StorageDep
 from mylo_api.wardrobe import service
 from mylo_api.wardrobe.schemas import (
     Availability,
@@ -57,9 +59,24 @@ def update_item(item_id: uuid.UUID, body: ItemPatch, auth: Auth, db: DbSession) 
 
 
 @router.delete("/wardrobe/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_item(item_id: uuid.UUID, auth: Auth, db: DbSession) -> Response:
-    service.delete_item(db, auth.user.id, item_id)
+def delete_item(item_id: uuid.UUID, auth: Auth, db: DbSession, storage: StorageDep) -> Response:
+    service.delete_item(db, storage, auth.user.id, item_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/wardrobe/items/{item_id}/image")
+def item_image(item_id: uuid.UUID, auth: Auth, db: DbSession, storage: StorageDep) -> Response:
+    """The garment's photo crop (real pixels from the user's upload)."""
+    key = service.primary_image_key(db, auth.user.id, item_id)
+    try:
+        data = storage.get(key)
+    except FileNotFoundError as exc:
+        raise not_found("Image") from exc
+    return Response(
+        content=data,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/categories", response_model=list[CategoryOut], tags=["categories"])

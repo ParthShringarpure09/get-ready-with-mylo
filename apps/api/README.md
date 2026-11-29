@@ -21,6 +21,11 @@ apps/api/
 │   ├── core/              security (Argon2id, tokens), errors, rate limiting
 │   ├── auth/              register/login/logout/me, sessions, CSRF, profile
 │   ├── wardrobe/          owner-scoped wardrobe item CRUD, categories
+│   ├── media/             image validation (EXIF strip), private storage
+│   ├── intelligence/      OpenAI garment analyzer + structured output schema
+│   ├── jobs/              Postgres job queue + garment-photo job handler
+│   ├── captures/          uploads, jobs, capture review (confirm/reject)
+│   ├── worker.py          background worker entry point
 │   ├── models/            SQLAlchemy models (20 product entities + user_sessions)
 │   └── db/
 │       ├── base.py        Declarative Base, bound to the `app` schema
@@ -52,6 +57,10 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_COOKIE_SECURE` | `true` | Keep `true`; browsers accept Secure cookies on http://localhost |
 | `MYLO_LOGIN_MAX_ATTEMPTS_PER_EMAIL` | `10` | Per 15-minute window |
 | `MYLO_LOGIN_MAX_ATTEMPTS_PER_IP` | `50` | Per 15-minute window |
+| `MYLO_OPENAI_API_KEY` | *(required by the worker)* | Garment analysis |
+| `MYLO_OPENAI_VISION_MODEL` | `gpt-5.6` | Vision model id |
+| `MYLO_STORAGE_DIR` | `var/storage` | Private photo storage (gitignored) |
+| `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
 
 ## Database access
 
@@ -90,6 +99,12 @@ uv run uvicorn mylo_api.main:app --reload
 
 Interactive API docs: http://localhost:8000/docs
 
+Background worker (needed for photo analysis), in a second terminal:
+
+```bash
+uv run python -m mylo_api.worker
+```
+
 ## API (v1)
 
 All routes are under `/api/v1`. Errors always look like
@@ -106,6 +121,11 @@ All routes are under `/api/v1`. Errors always look like
 | GET | `/wardrobe/items` | session | Filters: `category_id`, `availability_status`; cursor pagination (`limit`, `cursor`) |
 | POST | `/wardrobe/items` | session + CSRF | `{category_id (leaf), title, attributes?, availability_status?}`; `source` is always `MANUAL` |
 | GET / PATCH / DELETE | `/wardrobe/items/{id}` | session (+ CSRF for writes) | Another user's item returns 404 |
+| GET | `/wardrobe/items/{id}/image` | session | The garment's photo crop |
+| POST | `/uploads` | session + CSRF | Photo upload, returns `job_id` (see `docs/architecture/garment-capture.md`) |
+| GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
+| GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |
+| POST | `/captures/{id}/confirm`, `/captures/{id}/reject` | session + CSRF | Confirm adds the garment to the wardrobe |
 
 **CSRF:** every POST/PATCH/DELETE from a signed-in client must send the
 `mylo_csrf` cookie's value in an `X-CSRF-Token` header.
@@ -135,6 +155,13 @@ developer's local `.env`. It covers:
   pagination, the approved CHECK values, and cross-user isolation. Every
   `/api/v1` route except register/login is checked for 401 when
   unauthenticated, read automatically from the OpenAPI schema.
+
+- Phase 3a (`test_capture_flow.py`, `test_intelligence_unit.py`): upload
+  validation, EXIF/GPS stripping, consent, quota, duplicate detection, the
+  full photo → job → capture → wardrobe flow with a fake analyzer, retries,
+  stale-job recovery, SKIP LOCKED, and capture privacy between users.
+  `test_openai_live.py` calls the real OpenAI API and is skipped unless
+  `MYLO_RUN_LIVE_AI=1`.
 
 API tests write to `mylo_test_db` only and delete the users they create.
 A session-scoped fixture migrates `mylo_test_db` to head before any test,

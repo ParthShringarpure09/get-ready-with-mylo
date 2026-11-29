@@ -46,3 +46,6 @@ out/
 
 # Large local archives (never commit)
 experiments.zip
+
+# Local private media storage (user photos)
+apps/api/var/

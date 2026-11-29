@@ -1,0 +1,93 @@
+"""Postgres-backed job queue.
+
+- enqueue: insert a QUEUED row in the caller's transaction (so a job exists
+  if and only if the upload committed).
+- claim: `FOR UPDATE SKIP LOCKED` lets several workers run safely; each job
+  is claimed by exactly one. A PROCESSING job whose lock is older than
+  `job_stale_after_seconds` (worker crashed) is reclaimed.
+- Delivery is at-least-once: handlers must be idempotent.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from mylo_api.config import get_settings
+from mylo_api.models.job import ProcessingJob
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def enqueue(db: Session, *, user_id: uuid.UUID, upload_id: uuid.UUID, kind: str) -> ProcessingJob:
+    job = ProcessingJob(
+        user_id=user_id,
+        upload_id=upload_id,
+        kind=kind,
+        status="QUEUED",
+        attempts=0,
+        max_attempts=get_settings().job_max_attempts,
+        run_after=_now(),
+    )
+    db.add(job)
+    return job
+
+
+def claim_next(db: Session, worker_id: str) -> ProcessingJob | None:
+    """Claim one runnable job and commit the claim. Returns None if idle."""
+    now = _now()
+    stale_before = now - timedelta(seconds=get_settings().job_stale_after_seconds)
+    job = db.scalar(
+        select(ProcessingJob)
+        .where(
+            or_(
+                and_(ProcessingJob.status == "QUEUED", ProcessingJob.run_after <= now),
+                and_(ProcessingJob.status == "PROCESSING", ProcessingJob.locked_at < stale_before),
+            )
+        )
+        .order_by(ProcessingJob.run_after)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if job is None:
+        db.rollback()
+        return None
+    job.status = "PROCESSING"
+    job.attempts += 1
+    job.locked_at = now
+    job.locked_by = worker_id
+    job.started_at = job.started_at or now
+    db.commit()
+    return job
+
+
+def mark_completed(db: Session, job: ProcessingJob, result: dict[str, Any]) -> None:
+    """Caller commits, so the job's results and its completion land together."""
+    job.status = "COMPLETED"
+    job.result = result
+    job.last_error = None
+    job.locked_at = None
+    job.locked_by = None
+    job.finished_at = _now()
+
+
+def mark_failed(db: Session, job: ProcessingJob, error: str) -> None:
+    """Retry with exponential backoff, or give up after max_attempts."""
+    settings = get_settings()
+    job.last_error = error[:500]
+    job.locked_at = None
+    job.locked_by = None
+    if job.attempts >= job.max_attempts:
+        job.status = "FAILED"
+        job.finished_at = _now()
+    else:
+        delay = settings.job_retry_base_seconds * (2 ** (job.attempts - 1))
+        job.status = "QUEUED"
+        job.run_after = _now() + timedelta(seconds=delay)
+    db.commit()

@@ -11,10 +11,12 @@ import base64
 import uuid
 from datetime import datetime
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from mylo_api.core.errors import ApiError, not_found
+from mylo_api.media.storage import Storage
+from mylo_api.models.asset import GarmentAsset
 from mylo_api.models.category import Category
 from mylo_api.models.wardrobe import WardrobeItem
 from mylo_api.wardrobe.schemas import ItemCreate, ItemPatch
@@ -23,7 +25,7 @@ MAX_PAGE_SIZE = 100
 _NON_NULLABLE = {"category_id", "title", "attributes", "availability_status"}
 
 
-def _require_leaf_category(db: Session, category_id: uuid.UUID) -> None:
+def require_leaf_category(db: Session, category_id: uuid.UUID) -> None:
     """Friendly 422 up front; the DB trigger is the backstop."""
     child = aliased(Category)
     row = db.execute(
@@ -48,7 +50,7 @@ def get_item(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> WardrobeIt
 
 
 def create_item(db: Session, owner_id: uuid.UUID, data: ItemCreate) -> WardrobeItem:
-    _require_leaf_category(db, data.category_id)
+    require_leaf_category(db, data.category_id)
     item = WardrobeItem(
         user_id=owner_id,  # from the session, never from the request
         category_id=data.category_id,
@@ -72,7 +74,7 @@ def update_item(
         if field in _NON_NULLABLE and value is None:
             raise ApiError(422, "validation_error", f"{field} cannot be null.")
     if "category_id" in changes:
-        _require_leaf_category(db, changes["category_id"])
+        require_leaf_category(db, changes["category_id"])
     for field, value in changes.items():
         setattr(item, field, value)
     db.commit()
@@ -80,14 +82,33 @@ def update_item(
     return item
 
 
-def delete_item(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> None:
-    """Hard delete. Assets, embeddings and outfit links cascade in the DB.
-
-    TODO(Phase 3): when object storage exists, delete the stored files too.
-    """
+def delete_item(db: Session, storage: Storage, owner_id: uuid.UUID, item_id: uuid.UUID) -> None:
+    """Hard delete. Asset rows, embeddings and outfit links cascade in the DB;
+    the asset files are removed from storage after the commit succeeds."""
     item = get_item(db, owner_id, item_id)
-    db.delete(item)
+    keys = list(
+        db.scalars(select(GarmentAsset.object_key).where(GarmentAsset.wardrobe_item_id == item.id))
+    )
+    # A SQL DELETE, not session.delete(): the ORM would try to null the
+    # children's foreign keys. The database's ON DELETE CASCADE is the
+    # deletion policy (design doc 7.6, 12.12).
+    db.execute(delete(WardrobeItem).where(WardrobeItem.id == item.id))
     db.commit()
+    for key in keys:
+        storage.delete(key)
+
+
+def primary_image_key(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> str:
+    item = get_item(db, owner_id, item_id)
+    key = db.scalar(
+        select(GarmentAsset.object_key)
+        .where(GarmentAsset.wardrobe_item_id == item.id, GarmentAsset.asset_type == "ORIGINAL")
+        .order_by(GarmentAsset.created_at)
+        .limit(1)
+    )
+    if key is None:
+        raise not_found("Image")
+    return key
 
 
 # --- listing with keyset pagination --------------------------------------

@@ -1,0 +1,109 @@
+"""Garment analysis provider boundary.
+
+`GarmentAnalyzer` is the interface; `OpenAIGarmentAnalyzer` is the only
+runtime implementation (approved provider). Tests use a fake. Replacing the
+provider means writing one class that returns `AnalysisOutcome`.
+"""
+
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from mylo_api.intelligence.schemas import GarmentAnalysis
+
+PROMPT_VERSION = "garment-analysis-prompt-v1"
+
+ANALYSIS_INSTRUCTIONS = """\
+You are the garment-analysis stage of a digital-wardrobe app. You describe
+clothing in a user's own photo so it can be catalogued.
+
+List every distinct wearable item (clothing, footwear, accessories). Ignore
+hangers, furniture, bedding and packaging. Include items that are only partly
+visible or cut off by the frame, and say so via `visibility` and
+`cut_off_by_frame`. Do not merge layered items: a jacket, the waistcoat under
+it and a tie on top are three garments.
+
+Honesty rules (most important):
+- `basis: "observed"` only for things clearly visible in this photo.
+- `basis: "inferred"` for reasoning beyond the pixels (formality, fit, season,
+  likely fabric). Never present an inference as observed.
+- `basis: "unknown"` with `value: null` when you cannot tell. Hidden parts are
+  unknown: if buttons are covered, buttons are unknown, never a guess.
+- Never state exact fabric composition; describe what the fabric looks like.
+- Colour names should be specific (e.g. "navy", not "dark"); give a hex
+  approximation of the dominant colour as seen.
+- `bbox`: tight box around the garment, normalised 0-1, origin top-left.
+- `category`: the closest category from the allowed list.
+
+Descriptions: `visual` and `construction` use observed facts only, and say
+"not visible" for hidden parts. `styling` may use inferred information.
+Write plain British English.
+"""
+
+
+@dataclass
+class AnalysisOutcome:
+    analysis: GarmentAnalysis
+    model: str
+    prompt_version: str = PROMPT_VERSION
+    usage: dict[str, int] = field(default_factory=dict)
+
+
+class AnalysisError(RuntimeError):
+    """Provider call failed or returned unusable output. Message is log-safe."""
+
+
+class GarmentAnalyzer(Protocol):
+    def analyse(self, jpeg: bytes) -> AnalysisOutcome: ...
+
+
+class OpenAIGarmentAnalyzer:
+    def __init__(self, api_key: str, model: str, timeout: float = 120.0) -> None:
+        from openai import OpenAI  # imported lazily so tests never need the SDK configured
+
+        self._client = OpenAI(api_key=api_key, timeout=timeout, max_retries=2)
+        self.model = model
+
+    def analyse(self, jpeg: bytes) -> AnalysisOutcome:
+        data_url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+        try:
+            response = self._client.responses.parse(
+                model=self.model,
+                instructions=ANALYSIS_INSTRUCTIONS,
+                input=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": "Analyse the garments in this photo."},
+                            {"type": "input_image", "image_url": data_url},
+                        ],
+                    }
+                ],
+                text_format=GarmentAnalysis,
+                # Don't keep user photos on the provider side beyond the call.
+                store=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - surface as one safe error type
+            raise AnalysisError(f"OpenAI request failed: {type(exc).__name__}") from exc
+
+        parsed = response.output_parsed
+        if parsed is None:
+            raise AnalysisError("OpenAI returned no parsable analysis (refusal or empty).")
+        usage = {}
+        if response.usage is not None:
+            usage = {
+                "input_tokens": response.usage.input_tokens,
+                "output_tokens": response.usage.output_tokens,
+            }
+        return AnalysisOutcome(analysis=parsed, model=response.model or self.model, usage=usage)
+
+
+def get_analyzer() -> GarmentAnalyzer:
+    from mylo_api.config import get_settings
+
+    settings = get_settings()
+    if not settings.openai_api_key:
+        raise AnalysisError("MYLO_OPENAI_API_KEY is not set.")
+    return OpenAIGarmentAnalyzer(settings.openai_api_key, settings.openai_vision_model)

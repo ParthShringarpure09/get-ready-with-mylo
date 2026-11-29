@@ -7,6 +7,8 @@ explicitly listed in PUBLIC_ROUTES.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from api_helpers import API, new_client
@@ -39,7 +41,7 @@ def test_protected_route_list_is_not_empty() -> None:
 
 @pytest.mark.parametrize(("method", "path"), _protected_routes())
 def test_unauthenticated_requests_are_rejected(api, method: str, path: str) -> None:
-    url = path.replace("{item_id}", FAKE_ID)
+    url = re.sub(r"\{[a-z_]+\}", FAKE_ID, path)
     r = new_client().request(method, url, json={})
     assert r.status_code == 401, f"{method} {path} -> {r.status_code}"
     assert r.json()["error"]["code"] == "unauthenticated"
@@ -104,3 +106,31 @@ def test_profiles_are_separate(two_users) -> None:
     a, b, _, _ = two_users
     a.client.patch(f"{API}/me/profile", json={"settings": {"units": "metric"}})
     assert b.client.get(f"{API}/me/profile").json()["settings"] == {}
+
+
+def test_photo_capture_data_is_private(api, storage, run_worker) -> None:
+    a, b = api.sign_up_and_in(), api.sign_up_and_in()
+    a.client.patch(f"{API}/me/profile", json={"settings": {"ai_processing_consent": True}})
+    from capture_helpers import make_photo
+
+    body = a.client.post(
+        f"{API}/uploads", files={"file": ("a.jpg", make_photo(seed=11), "image/jpeg")}
+    ).json()
+    run_worker()
+    capture = a.client.get(f"{API}/captures").json()[0]
+
+    assert b.client.get(f"{API}/captures").json() == []
+    for r in (
+        b.client.get(f"{API}/jobs/{body['job_id']}"),
+        b.client.get(f"{API}/uploads/{body['upload_id']}/image"),
+        b.client.get(f"{API}/captures/{capture['id']}"),
+        b.client.get(f"{API}/captures/{capture['id']}/image"),
+        b.client.post(f"{API}/captures/{capture['id']}/confirm", json={}),
+        b.client.post(f"{API}/captures/{capture['id']}/reject"),
+    ):
+        assert r.status_code == 404, r.request.url
+    # A's capture is untouched by B's attempts.
+    assert a.client.get(f"{API}/captures/{capture['id']}").json()["review_status"] == "PENDING"
+
+    item = a.client.post(f"{API}/captures/{capture['id']}/confirm", json={}).json()
+    assert b.client.get(f"{API}/wardrobe/items/{item['id']}/image").status_code == 404

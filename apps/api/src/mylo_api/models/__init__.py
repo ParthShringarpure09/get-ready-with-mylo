@@ -13,6 +13,8 @@ from mylo_api.models.category import Category
 from mylo_api.models.context import Context
 from mylo_api.models.embedding import Embedding
 from mylo_api.models.feedback import FeedbackEvent
+from mylo_api.models.job import ProcessingJob
+from mylo_api.models.media import MediaUpload
 from mylo_api.models.outfit import Outfit, OutfitItem
 from mylo_api.models.preference import PreferenceProfile
 from mylo_api.models.profile import UserProfile
@@ -30,10 +32,12 @@ __all__ = [
     "Embedding",
     "FeedbackEvent",
     "GarmentAsset",
+    "MediaUpload",
     "Outfit",
     "OutfitItem",
     "OutfitShoppingSuggestion",
     "PreferenceProfile",
+    "ProcessingJob",
     "Purchase",
     "PurchaseReceiptAsset",
     "ShoppingList",

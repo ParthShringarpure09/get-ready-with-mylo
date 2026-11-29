@@ -51,6 +51,26 @@ class Settings(BaseSettings):
     login_max_attempts_per_ip: int = 50
     login_window_seconds: int = 15 * 60
 
+    # --- Media storage --------------------------------------------------
+    # Local private directory for development. Never served directly:
+    # images are only returned through authorised API routes.
+    storage_dir: str = "var/storage"
+    upload_max_bytes: int = 15 * 1024 * 1024
+    upload_max_pixels: int = 40_000_000
+    uploads_per_user_per_day: int = 20
+
+    # --- Garment intelligence (OpenAI) ---------------------------------
+    openai_api_key: str | None = None
+    openai_vision_model: str = "gpt-5.6"
+    # Longest side sent to the vision model; smaller = cheaper and faster.
+    analysis_max_side: int = 2048
+
+    # --- Background jobs ------------------------------------------------
+    job_max_attempts: int = 3
+    job_retry_base_seconds: int = 30
+    job_stale_after_seconds: int = 10 * 60
+    worker_poll_seconds: float = 2.0
+
     @property
     def database_url(self) -> str:
         """Connection URL for the application role (read/write, no DDL)."""
