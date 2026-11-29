@@ -51,6 +51,10 @@ class JobOut(BaseModel):
     max_attempts: int
     last_error: str | None
     capture_record_ids: list[uuid.UUID]
+    # Found, but probably not the user's (shown separately on Review).
+    incidental_capture_ids: list[uuid.UUID]
+    # The model's note about the photo (lighting, why nothing was found).
+    notes: str | None
     created_at: datetime
     finished_at: datetime | None
 
@@ -60,6 +64,7 @@ class CaptureOut(BaseModel):
     upload_id: uuid.UUID
     review_status: str
     needs_better_photo: bool
+    incidental: bool
     garment: dict[str, Any]
     provenance: dict[str, Any]
     wardrobe_item_id: uuid.UUID | None
@@ -82,6 +87,7 @@ def _capture_out(record) -> CaptureOut:
         upload_id=uuid.UUID(record.source_reference),
         review_status=record.review_status,
         needs_better_photo=f.get("needs_better_photo", False),
+        incidental=f.get("incidental", False),
         garment=f["garment"],
         provenance=f["provenance"],
         wardrobe_item_id=f.get("wardrobe_item_id"),
@@ -128,6 +134,8 @@ def get_job(job_id: uuid.UUID, auth: Auth, db: DbSession) -> Any:
         max_attempts=job.max_attempts,
         last_error=job.last_error,
         capture_record_ids=(job.result or {}).get("capture_record_ids", []),
+        incidental_capture_ids=(job.result or {}).get("incidental_capture_ids", []),
+        notes=(job.result or {}).get("image_notes"),
         created_at=job.created_at,
         finished_at=job.finished_at,
     )

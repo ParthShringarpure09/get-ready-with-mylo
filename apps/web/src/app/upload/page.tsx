@@ -23,7 +23,7 @@ const TIPS = [
   { icon: Frame, title: "Keep each garment in frame", text: "Whole garments give the most accurate details and product images." },
   { icon: Layers, title: "Spread them out", text: "Lay pieces side by side rather than on top of each other." },
   { icon: Sun, title: "Use daylight", text: "Even, natural light keeps colours true." },
-  { icon: Info, title: "Only your clothes are kept", text: "Things you're wearing at the edge of the shot, bedding and furniture are ignored." },
+  { icon: Info, title: "Clothes in focus come first", text: "Bedding and furniture are ignored. Things worn at the edge of the shot are set aside for you to check." },
 ];
 
 export default function UploadPage() {
@@ -89,6 +89,7 @@ export default function UploadPage() {
   const step = stepOf(job, !!upload);
   const running = step >= 0 && step < 3 && job?.status !== "FAILED";
   const found = job?.capture_record_ids.length ?? 0;
+  const spotted = job?.incidental_capture_ids?.length ?? 0;
   const accept = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif";
 
   return (
@@ -167,7 +168,9 @@ export default function UploadPage() {
               <div className="row">
                 <h2>
                   {job?.status === "FAILED" ? "Couldn't analyse this photo"
-                    : step === 3 ? (found === 0 ? "No garments found" : `Found ${found} ${found === 1 ? "garment" : "garments"}`)
+                    : step === 3 ? (found + spotted === 0 ? "No garments found"
+                      : found === 0 ? `Found ${spotted} ${spotted === 1 ? "item" : "items"} to check`
+                      : `Found ${found} ${found === 1 ? "garment" : "garments"}`)
                     : upload.duplicate ? "You've added this photo before" : "Finding garments…"}
                 </h2>
                 <span className="spacer" />
@@ -193,11 +196,30 @@ export default function UploadPage() {
                 <p className="notice error"><Alert size={18} />{job.last_error ?? "Something went wrong."} Try another photo.</p>
               )}
               {error && <p className="notice error" role="alert"><Alert size={18} />{error}</p>}
+              {step === 3 && found === 0 && spotted > 0 && (
+                <p className="muted small">
+                  Mylo wasn&apos;t sure {spotted === 1 ? "this is" : "these are"} yours (for example, worn by someone at the
+                  edge of the photo). Check on the Review page and add anything that is.
+                </p>
+              )}
+              {step === 3 && found > 0 && spotted > 0 && (
+                <p className="muted small">
+                  {spotted === 1 ? "1 more item" : `${spotted} more items`} spotted that may not be yours, listed separately on Review.
+                </p>
+              )}
+              {step === 3 && found + spotted === 0 && (
+                <p className="muted small">
+                  {job?.notes ? <>Mylo&apos;s note: {job.notes} </> : null}
+                  Try a photo where the clothes fill more of the frame.
+                </p>
+              )}
               {step === 3 && (
                 <div className="row">
-                  {found > 0
-                    ? <Link href="/review" className="btn lg"><Check size={18} /> Review {found === 1 ? "it" : `all ${found}`}</Link>
-                    : <p className="muted">Try a photo where the clothes fill more of the frame.</p>}
+                  {found + spotted > 0 && (
+                    <Link href="/review" className="btn lg">
+                      <Check size={18} /> {found > 0 ? `Review ${found === 1 ? "it" : `all ${found}`}` : "Check them"}
+                    </Link>
+                  )}
                   <button className="btn ghost" onClick={() => choose(undefined)}>Add another photo</button>
                 </div>
               )}

@@ -106,6 +106,8 @@ export interface Capture {
   upload_id: string;
   review_status: "PENDING" | "CONFIRMED" | "REJECTED";
   needs_better_photo: boolean;
+  /** Found, but probably not the user's (e.g. worn at the edge of the photo). */
+  incidental: boolean;
   garment: Garment;
   provenance: Record<string, string>;
   wardrobe_item_id: string | null;
@@ -120,6 +122,8 @@ export interface Job {
   max_attempts: number;
   last_error: string | null;
   capture_record_ids: string[];
+  incidental_capture_ids: string[];
+  notes: string | null;
 }
 
 export interface Me {

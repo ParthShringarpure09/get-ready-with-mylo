@@ -28,6 +28,12 @@ function CaptureCard({
         <img src={`${API}/captures/${capture.id}/image`} alt={`${g.name}, cropped from your photo`} />
       </div>
       <div className="stack">
+        {capture.incidental && (
+          <p className="notice">
+            <Info size={18} />
+            <span>Mylo isn&apos;t sure this is yours: it looks like it&apos;s worn by someone at the edge of the photo, or in the background. Add it if it is.</span>
+          </p>
+        )}
         {capture.needs_better_photo && (
           <p className="notice warn">
             <Info size={18} />
@@ -122,14 +128,35 @@ export default function ReviewPage() {
     }
   }
 
+  const main = (captures ?? []).filter((c) => !c.incidental);
+  const spotted = (captures ?? []).filter((c) => c.incidental);
+
   async function addAll() {
-    const ready = (captures ?? []).filter((c) => drafts[c.id]?.categoryId && drafts[c.id]?.title.trim());
+    const ready = main.filter((c) => drafts[c.id]?.categoryId && drafts[c.id]?.title.trim());
     let added = 0;
     for (const c of ready) if (await act(c, "confirm", true)) added++;
     if (added) toast(`Added ${added} ${added === 1 ? "garment" : "garments"} to your wardrobe.`);
   }
 
-  const n = captures?.length ?? 0;
+  async function discardSpotted() {
+    let gone = 0;
+    for (const c of spotted) if (await act(c, "reject", true)) gone++;
+    if (gone) toast(`Discarded ${gone} ${gone === 1 ? "item" : "items"}.`);
+  }
+
+  const card = (c: Capture) => (
+    <CaptureCard
+      key={c.id}
+      capture={c}
+      categories={categories}
+      draft={drafts[c.id] ?? { title: c.garment.name, categoryId: "" }}
+      setDraft={(d) => setDrafts((all) => ({ ...all, [c.id]: d }))}
+      busy={busy.has(c.id)}
+      onAct={(kind) => act(c, kind)}
+    />
+  );
+
+  const n = main.length;
 
   return (
     <>
@@ -140,7 +167,9 @@ export default function ReviewPage() {
           <p className="sub prose">
             {n > 0
               ? `${n} ${n === 1 ? "garment is" : "garments are"} waiting. Fix a name or category if needed, then add each one to your wardrobe.`
-              : "Garments Mylo finds in your photos wait here for you to check."}
+              : spotted.length > 0
+                ? "Mylo found these but isn't sure they're yours. Add any that are, and discard the rest."
+                : "Garments Mylo finds in your photos wait here for you to check."}
           </p>
         </div>
         <span className="spacer" />
@@ -159,20 +188,30 @@ export default function ReviewPage() {
         </div>
       )}
 
-      {n > 0 && (
+      {(n > 0 || spotted.length > 0) && (
         <div className="stack">
           <BasisKey />
-          {captures!.map((c) => (
-            <CaptureCard
-              key={c.id}
-              capture={c}
-              categories={categories}
-              draft={drafts[c.id] ?? { title: c.garment.name, categoryId: "" }}
-              setDraft={(d) => setDrafts((all) => ({ ...all, [c.id]: d }))}
-              busy={busy.has(c.id)}
-              onAct={(kind) => act(c, kind)}
-            />
-          ))}
+          {main.map(card)}
+          {spotted.length > 0 && n === 0 && spotted.map(card)}
+        </div>
+      )}
+
+      {spotted.length > 0 && n > 0 && (
+        <details className="more" style={{ marginTop: 32 }}>
+          <summary>
+            <Chevron size={16} /> {spotted.length === 1 ? "1 more item" : `${spotted.length} more items`} spotted, probably not yours
+          </summary>
+          <div className="stack" style={{ marginTop: 16 }}>
+            {spotted.map(card)}
+          </div>
+        </details>
+      )}
+
+      {spotted.length > 0 && (
+        <div className="row" style={{ marginTop: 16 }}>
+          <button className="btn ghost" onClick={discardSpotted} disabled={busy.size > 0}>
+            Discard {spotted.length === 1 ? "the item" : `the ${spotted.length} items`} Mylo wasn&apos;t sure about
+          </button>
         </div>
       )}
     </>

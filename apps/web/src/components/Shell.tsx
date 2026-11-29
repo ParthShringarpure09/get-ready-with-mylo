@@ -57,7 +57,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const loadPending = useCallback(() => {
     api<Capture[]>("/captures?review_status=PENDING")
-      .then((c) => setPending(c.length))
+      .then((c) => setPending(c.filter((x) => !x.incidental).length))
       .catch(() => setPending(0));
   }, []);
 

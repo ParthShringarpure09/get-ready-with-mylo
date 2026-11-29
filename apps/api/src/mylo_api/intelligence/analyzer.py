@@ -13,7 +13,7 @@ from typing import Protocol
 
 from mylo_api.intelligence.schemas import GarmentAnalysis
 
-PROMPT_VERSION = "garment-analysis-prompt-v3"
+PROMPT_VERSION = "garment-analysis-prompt-v4"
 
 ANALYSIS_INSTRUCTIONS = """\
 You are the garment-analysis stage of a digital-wardrobe app. You describe
@@ -26,11 +26,13 @@ via `visibility` and `cut_off_by_frame`. Do not merge layered items: a jacket,
 the waistcoat under it and a tie on top are three garments.
 
 The user photographs the clothes they want to catalogue. Set
-`is_main_subject: true` for those: items laid out, hung, held up, or worn by
-the person the photo is of (e.g. a mirror selfie). Set it to `false` for
-incidental items: what the photographer or a bystander is wearing at the edge
-of the frame (feet in sandals, a trouser leg, a sleeve), and items in the
-background.
+`is_main_subject: true` for those: items laid out, hung or held up, and
+everything worn by a person who is the focus of the photo (a selfie, a mirror
+shot, a fashion or holiday photo). Who the person is does not matter. Set it to
+`false` only for incidental items: what the photographer or a bystander is
+wearing at the edge of the frame (feet in sandals, a trouser leg, a sleeve)
+while other clothes are the focus, and items far in the background. When in
+doubt, use `true`.
 
 Honesty rules (most important):
 - `basis: "observed"` only for things clearly visible in this photo.

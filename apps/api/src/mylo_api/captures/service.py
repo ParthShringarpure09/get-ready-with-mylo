@@ -55,10 +55,15 @@ def _require_consent(db: Session, user_id: uuid.UUID) -> None:
 
 def _require_quota(db: Session, user_id: uuid.UUID) -> None:
     since = datetime.now(UTC) - timedelta(days=1)
+    # Counts analyses, not uploads, so re-analysing a photo uses the allowance too.
     count = db.scalar(
         select(func.count())
-        .select_from(MediaUpload)
-        .where(MediaUpload.user_id == user_id, MediaUpload.created_at >= since)
+        .select_from(ProcessingJob)
+        .where(
+            ProcessingJob.user_id == user_id,
+            ProcessingJob.kind == JOB_KIND,
+            ProcessingJob.created_at >= since,
+        )
     )
     if count >= get_settings().uploads_per_user_per_day:
         raise ApiError(429, "upload_quota_reached", "Daily photo limit reached. Try tomorrow.")
@@ -86,11 +91,26 @@ def create_upload(
     if existing is not None:
         job = db.scalar(
             select(ProcessingJob)
-            .where(ProcessingJob.upload_id == existing.id, ProcessingJob.user_id == user_id)
+            .where(
+                ProcessingJob.upload_id == existing.id,
+                ProcessingJob.user_id == user_id,
+                ProcessingJob.kind == JOB_KIND,
+            )
             .order_by(ProcessingJob.created_at.desc())
         )
-        if job is not None:
+        # Reuse a running analysis, or one that found garments. A photo whose
+        # last analysis failed or found nothing is analysed again: the prompt
+        # may have improved, and the user is clearly asking for another try.
+        if job is not None and (
+            job.status in ("PENDING", "QUEUED", "PROCESSING")
+            or (job.status == "COMPLETED" and (job.result or {}).get("capture_record_ids"))
+        ):
             return existing, job, False
+        _require_quota(db, user_id)
+        ai_budget.require_available(db)
+        job = queue.enqueue(db, user_id=user_id, upload_id=existing.id, kind=JOB_KIND)
+        db.commit()
+        return existing, job, False
 
     _require_quota(db, user_id)
     ai_budget.require_available(db)

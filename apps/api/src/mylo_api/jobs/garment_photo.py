@@ -69,7 +69,9 @@ def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Sto
         "schema_version": ANALYSIS_SCHEMA_VERSION,
     }
     try:
-        capture_ids = _write_captures(db, job, upload, original, outcome, provenance, storage)
+        capture_ids, incidental_ids = _write_captures(
+            db, job, upload, original, outcome, provenance, storage
+        )
     except Exception as exc:  # noqa: BLE001
         db.rollback()  # nothing from this attempt is kept
         log.exception("saving captures failed", extra={"job_id": str(job.id)})
@@ -82,10 +84,11 @@ def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Sto
         {
             **provenance,
             "capture_record_ids": capture_ids,
+            # Items the model thought were not the user's (e.g. worn at the edge
+            # of the frame). Kept as captures, flagged, so a wrong call can be
+            # undone on the Review page instead of the garment being lost.
+            "incidental_capture_ids": incidental_ids,
             "garment_count": len(capture_ids),
-            "ignored_incidental": [
-                g.name for g in outcome.analysis.garments if not g.is_main_subject
-            ],
             "usage": outcome.usage,
             "image_notes": outcome.analysis.image_notes,
         },
@@ -93,11 +96,11 @@ def run(db: Session, job: ProcessingJob, analyzer: GarmentAnalyzer, storage: Sto
     db.commit()
 
 
-def _write_captures(db, job, upload, original, outcome, provenance, storage) -> list[str]:
-    capture_ids = []
+def _write_captures(
+    db, job, upload, original, outcome, provenance, storage
+) -> tuple[list[str], list[str]]:
+    capture_ids, incidental_ids = [], []
     for index, garment in enumerate(outcome.analysis.garments):
-        if not garment.is_main_subject:
-            continue  # incidental (e.g. the photographer's sandals); listed in the job result
         b = garment.bbox
         crop, cw, ch = images.crop_normalised(original, b.x, b.y, b.w, b.h)
         key = crop_key(job.user_id, job.id, index)
@@ -111,6 +114,7 @@ def _write_captures(db, job, upload, original, outcome, provenance, storage) -> 
                 "garment": garment.model_dump(),
                 "index": index,
                 "needs_better_photo": needs_better_photo,
+                "incidental": not garment.is_main_subject,
                 "crop": {"object_key": key, "width": cw, "height": ch, "mime_type": "image/jpeg"},
                 "provenance": provenance,
             },
@@ -119,6 +123,6 @@ def _write_captures(db, job, upload, original, outcome, provenance, storage) -> 
         )
         db.add(record)
         db.flush()
-        capture_ids.append(str(record.id))
+        (capture_ids if garment.is_main_subject else incidental_ids).append(str(record.id))
 
-    return capture_ids
+    return capture_ids, incidental_ids

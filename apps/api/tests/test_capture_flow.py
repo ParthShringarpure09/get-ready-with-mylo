@@ -335,27 +335,43 @@ def test_iphone_heic_photo_is_accepted_and_stored_as_jpeg(api, storage) -> None:
         assert dict(out.getexif()) == {}
 
 
-def test_incidental_items_are_not_catalogued(api, storage, run_worker, test_db_engine) -> None:
-    """The photographer's sandals or trouser leg at the edge of the frame are
-    not wardrobe items, even though the model lists them."""
+def test_incidental_items_are_kept_apart_not_lost(api, storage, run_worker) -> None:
+    """Items the model thinks are not the user's (the photographer's sandals at
+    the edge of the frame) are flagged, not dropped: if the model is wrong, the
+    user can still add them."""
     from capture_helpers import FORMALWEAR
 
     analysis = FORMALWEAR.model_copy(deep=True)
     analysis.garments[0].is_main_subject = False
-    ignored = analysis.garments[0].name
+    flagged = analysis.garments[0].name
     me = consenting(api)
-    upload(me)
+    body = upload(me).json()
     run_worker(FakeAnalyzer(analysis))
 
-    names = {c["garment"]["name"] for c in me.client.get(f"{API}/captures").json()}
-    assert ignored not in names
-    assert len(names) == len(analysis.garments) - 1
-    with test_db_engine.connect() as conn:
-        result = conn.scalar(
-            text(
-                "SELECT result FROM app.processing_jobs WHERE user_id = :u "
-                "AND kind = 'GARMENT_PHOTO_ANALYSIS'"
-            ),
-            {"u": me.user_id},
-        )
-    assert result["ignored_incidental"] == [ignored]
+    job = me.client.get(f"{API}/jobs/{body['job_id']}").json()
+    assert len(job["capture_record_ids"]) == len(analysis.garments) - 1
+    assert len(job["incidental_capture_ids"]) == 1
+    assert job["notes"] == analysis.image_notes
+    caps = {c["garment"]["name"]: c for c in me.client.get(f"{API}/captures").json()}
+    assert caps[flagged]["incidental"] is True
+    assert not any(c["incidental"] for n, c in caps.items() if n != flagged)
+    r = me.client.post(f"{API}/captures/{caps[flagged]['id']}/confirm", json={})
+    assert r.status_code == 201, r.text  # the user can overrule the model
+
+
+def test_photo_with_nothing_found_is_analysed_again(api, storage, run_worker) -> None:
+    from mylo_api.intelligence.schemas import GarmentAnalysis
+
+    me = consenting(api)
+    photo = make_photo(seed=11)
+    first = upload(me, photo).json()
+    run_worker(FakeAnalyzer(GarmentAnalysis(garments=[], image_notes="Nothing visible.")))
+    assert me.client.get(f"{API}/jobs/{first['job_id']}").json()["capture_record_ids"] == []
+
+    second = upload(me, photo).json()
+    assert second["job_id"] != first["job_id"]  # a fresh analysis, same stored photo
+    assert second["upload_id"] == first["upload_id"]
+    analyzer = FakeAnalyzer()
+    run_worker(analyzer)
+    assert analyzer.calls == 1
+    assert len(me.client.get(f"{API}/jobs/{second['job_id']}").json()["capture_record_ids"]) == 3
