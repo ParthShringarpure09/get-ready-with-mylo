@@ -1,23 +1,8 @@
 # mylo-web
 
-Web UI for garment intelligence: sign in, add a photo, review what was found,
-browse and edit the wardrobe, and search it. Next.js 16 (App Router) +
-TypeScript, plain CSS, no UI framework.
-
-## Design
-
-A tailor's workroom: suit-cloth navy on cool chalk, with one accent, the
-tape-measure yellow. The tape measure is the signature (the rule under the
-header, the ruler on sign-in, the upload progress bar); everything else stays
-quiet. Type is Albert Sans (self-hosted via `@fontsource-variable`, so it looks
-the same on every device). All tokens are CSS variables at the top of
-`src/app/globals.css`; icons are in `src/components/Icons.tsx`.
-
-- Desktop: top bar with an account menu. Phones: bottom tab bar with Add in the middle.
-- Every garment fact shows where it came from: *seen* (in your photo),
-  *guess* (AI inference) or *you* (entered by you).
-- Confirmations are toasts; failures say what happened and what to do; if the
-  API is unreachable the app says so instead of showing a blank page.
+Basic web UI for garment intelligence: sign in, add a photo, review what was
+found, browse and edit the wardrobe, and search it. Next.js 16 (App Router)
++ TypeScript, plain CSS, no UI framework.
 
 ## Run (development)
 
@@ -47,11 +32,11 @@ first-party and no CORS setup is needed.
 | --- | --- |
 | `/login` | Sign in or create an account |
 | `/upload` | Choose a photo (JPEG, PNG, WebP, HEIC); agree to OpenAI processing once; live progress while the worker analyses it |
-| `/review` | Each garment found: crop from your photo, editable name and category, key details (more on demand), warning when mostly hidden; add to wardrobe, discard, or Add all |
+| `/review` | Each garment found: crop from your photo, editable name and category, details labelled *seen in photo* or *AI guess*, warning when mostly hidden; add to wardrobe or discard |
 | `/wardrobe` | Grid of garments (clean generated image when its colour check passed, else your photo, else a colour swatch); filter by category and availability; add a garment by hand |
 | `/wardrobe/[id]` | Switch between your photo and the generated image (always labelled as generated, with the colour-check result); rename; change availability; regenerate the image; delete |
 | `/search` | Describe what you want; results say whether they matched on words, meaning or looks; "More like this" |
-| `/account` | Download all your data (zip); sign out; delete your account (password + confirmation). Open it from the account menu (top right) or the Account tab on phones |
+| `/account` | Download all your data (zip); delete your account (password + confirmation). Open it from your email address in the top bar |
 
 ## Test without spending on OpenAI
 
