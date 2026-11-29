@@ -3,62 +3,46 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { API, api, ApiError, Capture, Category, groupCategories, Item, json } from "@/lib/api";
-import { Attributes } from "@/components/Attributes";
+import { BasisKey, factGroups, FactList } from "@/components/Attributes";
+import { CAPTURES_CHANGED } from "@/components/Shell";
+import { Alert, Camera, Check, Chevron, Info, Review as ReviewIcon } from "@/components/Icons";
+import { useToast } from "@/components/Toast";
+
+interface Draft { title: string; categoryId: string }
 
 function CaptureCard({
-  capture, categories, onDone,
-}: { capture: Capture; categories: Category[]; onDone: (msg: string) => void }) {
+  capture, categories, draft, setDraft, busy, onAct,
+}: {
+  capture: Capture; categories: Category[]; draft: Draft; setDraft: (d: Draft) => void;
+  busy: boolean; onAct: (kind: "confirm" | "reject") => void;
+}) {
   const g = capture.garment;
-  const aiCategory = categories.find((c) => c.is_leaf && c.name === g.category);
-  const [title, setTitle] = useState(g.name);
-  const [categoryId, setCategoryId] = useState(aiCategory?.id ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function act(kind: "confirm" | "reject") {
-    setBusy(true);
-    setError(null);
-    try {
-      if (kind === "confirm") {
-        const item = await api<Item>(`/captures/${capture.id}/confirm`, {
-          method: "POST",
-          body: json({ title, category_id: categoryId || undefined }),
-        });
-        onDone(`Added “${item.title}” to your wardrobe.`);
-      } else {
-        await api(`/captures/${capture.id}/reject`, { method: "POST" });
-        onDone(`Discarded “${g.name}”.`);
-      }
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Something went wrong.");
-      setBusy(false);
-    }
-  }
+  const rows = factGroups(g).flatMap((grp) => grp.rows);
+  const first = rows.slice(0, 4);
+  const rest = rows.slice(4);
+  const partly = !capture.needs_better_photo && (g.visibility === "partial" || g.cut_off_by_frame);
 
   return (
     <article className="panel review" aria-label={g.name}>
-      <img className="review-img" src={`${API}/captures/${capture.id}/image`} alt={`Crop of ${g.name} from your photo`} />
+      <div className="review-img">
+        <img src={`${API}/captures/${capture.id}/image`} alt={`${g.name}, cropped from your photo`} />
+      </div>
       <div className="stack">
-        {capture.needs_better_photo ? (
-          <p className="notice warn" style={{ margin: 0 }}>
-            Mostly hidden in this photo, so no product image will be made automatically. Details below may be
-            incomplete. You can still make one from the garment&apos;s page, or upload a clearer photo.
-          </p>
-        ) : (g.visibility === "partial" || g.cut_off_by_frame) && (
-          <p className="muted small" style={{ margin: 0 }}>
-            Partly {g.cut_off_by_frame ? "outside the photo" : "hidden"}: anything not visible is marked
-            &ldquo;Not visible&rdquo;, and the product image fills in the hidden parts.
+        {capture.needs_better_photo && (
+          <p className="notice warn">
+            <Info size={18} />
+            <span>Mostly hidden in this photo, so details may be incomplete and no product image will be made automatically. You can still make one later.</span>
           </p>
         )}
-        <div className="row">
-          <div style={{ flex: "2 1 220px" }}>
+        <div className="review-form">
+          <div>
             <label htmlFor={`t-${capture.id}`}>Name</label>
-            <input id={`t-${capture.id}`} type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input id={`t-${capture.id}`} type="text" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
           </div>
-          <div style={{ flex: "1 1 180px" }}>
+          <div>
             <label htmlFor={`c-${capture.id}`}>Category</label>
-            <select id={`c-${capture.id}`} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              {!aiCategory && <option value="">Choose…</option>}
+            <select id={`c-${capture.id}`} value={draft.categoryId} onChange={(e) => setDraft({ ...draft, categoryId: e.target.value })}>
+              {!draft.categoryId && <option value="">Choose…</option>}
               {groupCategories(categories).map(({ parent, leaves }) => (
                 <optgroup key={parent.id} label={parent.name}>
                   {leaves.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -67,14 +51,26 @@ function CaptureCard({
             </select>
           </div>
         </div>
-        <p style={{ margin: 0 }}>{g.descriptions.visual}</p>
-        <Attributes ai={g} />
-        {error && <p className="notice error" role="alert">{error}</p>}
-        <div className="row">
-          <button onClick={() => act("confirm")} disabled={busy || !categoryId || !title.trim()}>Add to wardrobe</button>
-          <button className="secondary" onClick={() => act("reject")} disabled={busy}>Discard</button>
+        <p className="prose">{g.descriptions.visual}</p>
+        {partly && (
+          <p className="xsmall muted">
+            Partly {g.cut_off_by_frame ? "outside the photo" : "hidden"}: anything not visible is marked so, and the product image fills in the rest.
+          </p>
+        )}
+        <FactList rows={first} />
+        {rest.length > 0 && (
+          <details className="more">
+            <summary><Chevron size={16} /> {rest.length} more details</summary>
+            <div style={{ marginTop: 8 }}><FactList rows={rest} /></div>
+          </details>
+        )}
+        <div className="card-actions">
+          <button className="btn" onClick={() => onAct("confirm")} disabled={busy || !draft.categoryId || !draft.title.trim()}>
+            <Check size={18} /> Add to wardrobe
+          </button>
+          <button className="btn ghost" onClick={() => onAct("reject")} disabled={busy}>Discard</button>
           <span className="spacer" />
-          <span className="muted small">Analysed by {capture.provenance.model}</span>
+          <span className="xsmall faint">Analysed by {capture.provenance.model}</span>
         </div>
       </div>
     </article>
@@ -84,37 +80,101 @@ function CaptureCard({
 export default function ReviewPage() {
   const [captures, setCaptures] = useState<Capture[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [busy, setBusy] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     Promise.all([api<Capture[]>("/captures?review_status=PENDING"), api<Category[]>("/categories")])
-      .then(([c, cats]) => { setCaptures(c); setCategories(cats); })
+      .then(([caps, cats]) => {
+        setCaptures(caps);
+        setCategories(cats);
+        setDrafts(Object.fromEntries(caps.map((c) => [c.id, {
+          title: c.garment.name,
+          categoryId: cats.find((x) => x.is_leaf && x.name === c.garment.category)?.id ?? "",
+        }])));
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't load garments to review."));
   }, []);
 
+  async function act(capture: Capture, kind: "confirm" | "reject", quiet = false): Promise<boolean> {
+    const d = drafts[capture.id];
+    setBusy((b) => new Set(b).add(capture.id));
+    try {
+      if (kind === "confirm") {
+        const item = await api<Item>(`/captures/${capture.id}/confirm`, {
+          method: "POST", body: json({ title: d.title.trim(), category_id: d.categoryId || undefined }),
+        });
+        if (!quiet) toast(`Added “${item.title}” to your wardrobe.`);
+      } else {
+        await api(`/captures/${capture.id}/reject`, { method: "POST" });
+        if (!quiet) toast(`Discarded “${capture.garment.name}”.`);
+      }
+      setCaptures((all) => all?.filter((x) => x.id !== capture.id) ?? null);
+      window.dispatchEvent(new Event(CAPTURES_CHANGED));
+      return true;
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Something went wrong.", "error");
+      return false;
+    } finally {
+      setBusy((b) => { const n = new Set(b); n.delete(capture.id); return n; });
+    }
+  }
+
+  async function addAll() {
+    const ready = (captures ?? []).filter((c) => drafts[c.id]?.categoryId && drafts[c.id]?.title.trim());
+    let added = 0;
+    for (const c of ready) if (await act(c, "confirm", true)) added++;
+    if (added) toast(`Added ${added} ${added === 1 ? "garment" : "garments"} to your wardrobe.`);
+  }
+
+  const n = captures?.length ?? 0;
+
   return (
     <>
-      <h1>Review</h1>
-      <p className="lede">
-        Check what Mylo found in your photos. Fix the name or category if needed, then add each garment
-        to your wardrobe or discard it. “Seen in photo” details were visible; “AI guess” details were inferred.
-      </p>
-      {message && <p className="notice ok" role="status">{message}</p>}
-      {error && <p className="notice error" role="alert">{error}</p>}
+      <title>Review · Mylo</title>
+      <div className="head">
+        <div>
+          <h1>Review</h1>
+          <p className="sub prose">
+            {n > 0
+              ? `${n} ${n === 1 ? "garment is" : "garments are"} waiting. Fix a name or category if needed, then add each one to your wardrobe.`
+              : "Garments Mylo finds in your photos wait here for you to check."}
+          </p>
+        </div>
+        <span className="spacer" />
+        {n > 1 && <button className="btn" onClick={addAll} disabled={busy.size > 0}><Check size={18} /> Add all {n}</button>}
+      </div>
+
+      {error && <p className="notice error" role="alert"><Alert size={18} />{error}</p>}
+      {captures === null && !error && <div className="skeleton" style={{ height: 320 }} />}
+
       {captures?.length === 0 && (
-        <div className="panel">
-          <p style={{ margin: 0 }}>Nothing waiting for review. <Link href="/upload">Add a photo</Link> to catalogue more garments.</p>
+        <div className="empty">
+          <ReviewIcon size={44} strokeWidth={1.2} />
+          <h2>All caught up</h2>
+          <p className="muted">Nothing waiting for review.</p>
+          <Link href="/upload" className="btn" style={{ marginTop: 8 }}><Camera size={18} /> Add a photo</Link>
         </div>
       )}
-      {captures?.map((c) => (
-        <CaptureCard
-          key={c.id}
-          capture={c}
-          categories={categories}
-          onDone={(msg) => { setMessage(msg); setCaptures((all) => all?.filter((x) => x.id !== c.id) ?? null); }}
-        />
-      ))}
+
+      {n > 0 && (
+        <div className="stack">
+          <BasisKey />
+          {captures!.map((c) => (
+            <CaptureCard
+              key={c.id}
+              capture={c}
+              categories={categories}
+              draft={drafts[c.id] ?? { title: c.garment.name, categoryId: "" }}
+              setDraft={(d) => setDrafts((all) => ({ ...all, [c.id]: d }))}
+              busy={busy.has(c.id)}
+              onAct={(kind) => act(c, kind)}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 }

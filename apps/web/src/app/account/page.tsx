@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { api, API, ApiError, json } from "@/lib/api";
 import { useSession } from "@/components/Session";
+import { Alert, Download, SignOut, Trash } from "@/components/Icons";
 
 export default function AccountPage() {
-  const { me } = useSession();
+  const { me, signOut } = useSession();
   const [password, setPassword] = useState("");
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,53 +21,70 @@ export default function AccountPage() {
       // Full page load: drops every bit of client state from the old account.
       window.location.assign("/login?deleted=1");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not delete the account. Try again.");
+      setError(err instanceof ApiError ? err.message : "Couldn't delete the account. Try again.");
       setBusy(false);
     }
   }
 
   return (
-    <div className="stack" style={{ maxWidth: 560 }}>
-      <h1>Account</h1>
-      <p className="muted" style={{ margin: 0 }}>Signed in as {me?.user.email}</p>
-
-      <section className="panel stack">
-        <h2 style={{ margin: 0 }}>Download your data</h2>
-        <p style={{ margin: 0 }}>
-          A zip of everything Mylo stores about you: your account, wardrobe, photo analyses,
-          your photos and the generated product images. You can download it once every 10 minutes.
-        </p>
+    <>
+      <title>Account · Mylo</title>
+      <div className="head">
         <div>
-          <a className="button secondary" href={`${API}/me/export`} download>
-            Download my data
-          </a>
+          <h1>Account</h1>
+          <p className="sub">Signed in as {me?.user.email}</p>
         </div>
-      </section>
+      </div>
 
-      <section className="panel stack">
-        <h2 style={{ margin: 0 }}>Delete your account</h2>
-        <p style={{ margin: 0 }}>
-          Deletes your account, every garment, photo and generated image, straight away.
-          This can&apos;t be undone. Download your data first if you want to keep it.
-        </p>
-        <form className="stack" onSubmit={deleteAccount}>
-          <div className="field">
-            <label htmlFor="pw">Password</label>
-            <input id="pw" type="password" autoComplete="current-password" required
-                   value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="settings">
+        <section className="panel">
+          <div className="stack s">
+            <h2>Download your data</h2>
+            <p className="muted small">
+              A zip of everything Mylo stores about you: your account, wardrobe, photo analyses, your photos
+              and the generated product images. Available once every 10 minutes.
+            </p>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
-            I understand my wardrobe and photos will be deleted permanently.
-          </label>
-          {error && <p className="notice error" role="alert">{error}</p>}
-          <div>
-            <button type="submit" className="danger" disabled={!sure || !password || busy}>
-              {busy ? "Deleting…" : "Delete my account"}
-            </button>
+          <a className="btn secondary" href={`${API}/me/export`} download><Download size={18} /> Download my data</a>
+        </section>
+
+        <section className="panel">
+          <div className="stack s">
+            <h2>Sign out</h2>
+            <p className="muted small">Signs you out on this device.</p>
           </div>
-        </form>
-      </section>
-    </div>
+          <button className="btn secondary" onClick={signOut}><SignOut size={18} /> Sign out</button>
+        </section>
+
+        <section className="panel" style={{ borderColor: "var(--bad-line)", display: "block" }}>
+          <div className="stack">
+            <div className="stack s">
+              <h2>Delete your account</h2>
+              <p className="muted small prose">
+                Permanently deletes your account, every garment, photo and generated image, straight away.
+                This can&apos;t be undone, so download your data first if you want to keep it.
+              </p>
+            </div>
+            <form className="stack" onSubmit={deleteAccount} style={{ maxWidth: 420 }}>
+              <div>
+                <label htmlFor="pw">Password</label>
+                <input id="pw" type="password" autoComplete="current-password" required
+                       value={password} onChange={(e) => setPassword(e.target.value)} />
+              </div>
+              <label className="check">
+                <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />
+                I understand my wardrobe and photos will be deleted permanently.
+              </label>
+              {error && <p className="notice error" role="alert"><Alert size={18} />{error}</p>}
+              <div>
+                <button type="submit" className="btn danger solid" disabled={!sure || !password || busy}>
+                  <Trash size={18} /> {busy ? "Deleting…" : "Delete my account"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

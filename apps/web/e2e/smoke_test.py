@@ -38,13 +38,13 @@ with sync_playwright() as p:
     page.screenshot(path=str(SHOTS / "2-empty-wardrobe.png"))
 
     page.get_by_role("link", name="Add photo").first.click()
-    page.locator('input[type="file"]').set_input_files(PHOTO)
+    page.locator('input[type="file"]').first.set_input_files(PHOTO)
     page.get_by_label("I agree").check()
-    page.get_by_role("button", name="Analyse photo").click()
+    page.get_by_role("button", name="Find garments").click()
     expect(page.get_by_text("Found 3 garments")).to_be_visible(timeout=30000)
     page.screenshot(path=str(SHOTS / "3-upload-done.png"), full_page=True)
 
-    page.get_by_role("link", name="Review garments").click()
+    page.get_by_role("link", name="Review all 3").click()
     page.wait_for_url("**/review")
     expect(page.get_by_role("article")).to_have_count(3)
     page.screenshot(path=str(SHOTS / "4-review.png"), full_page=True)
@@ -55,10 +55,10 @@ with sync_playwright() as p:
     waist.get_by_role("button", name="Discard").click()
     expect(page.get_by_role("article")).to_have_count(1)
     page.get_by_role("article").get_by_role("button", name="Add to wardrobe").click()
-    expect(page.get_by_text("Nothing waiting for review")).to_be_visible()
+    expect(page.get_by_text("All caught up")).to_be_visible()
 
     time.sleep(4)  # let the worker generate images + embeddings
-    page.get_by_role("link", name="Wardrobe", exact=True).click()
+    page.get_by_role("link", name="Wardrobe", exact=True).first.click()
     expect(page.locator(".tile")).to_have_count(2)
     page.wait_for_timeout(800)
     page.screenshot(path=str(SHOTS / "5-wardrobe.png"), full_page=True)
@@ -70,10 +70,10 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Your photo").click()
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / "7-item-photo.png"))
-    page.get_by_label("Availability").select_option("IN_LAUNDRY")
-    expect(page.get_by_text("Availability updated.")).to_be_visible()
+    page.get_by_role("button", name="In the laundry").click()
+    expect(page.get_by_text("Marked as in the laundry.")).to_be_visible()
 
-    page.get_by_role("link", name="Search").click()
+    page.get_by_role("link", name="Search").first.click()
     page.get_by_label("Search your wardrobe").fill("navy jacket")
     page.get_by_label("Available only").uncheck()
     page.get_by_role("button", name="Search").click()
@@ -88,7 +88,8 @@ with sync_playwright() as p:
     m.screenshot(path=str(SHOTS / "9-mobile.png"), full_page=True)
 
     # account: export, then delete (also cleans up the test user)
-    page.get_by_role("link", name=email).click()
+    page.get_by_role("button", name="Account menu").click()
+    page.get_by_role("menuitem", name="Account and data").click()
     page.wait_for_url("**/account")
     page.screenshot(path=str(SHOTS / "10-account.png"), full_page=True)
     with page.expect_download() as download:
