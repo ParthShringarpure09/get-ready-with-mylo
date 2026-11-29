@@ -66,7 +66,7 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="stack" style={{ maxWidth: 560 }}>
+    <div className="stack" style={{ maxWidth: 600, margin: "0 auto" }}>
       <h1>Account</h1>
       <p className="muted" style={{ margin: 0 }}>Signed in as {me?.user.email}</p>
 

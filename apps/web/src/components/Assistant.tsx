@@ -87,10 +87,31 @@ function Hello({ name }: { name: string | null }) {
   );
 }
 
+const chatKey = (userId: string) => `mylo-chat:${userId}`;
+
+/** Forget every per-session Mylo state (chat, greeting, upload): used on sign-out. */
+export function clearMyloSession() {
+  try {
+    Object.keys(sessionStorage).filter((k) => k.startsWith("mylo-")).forEach((k) => sessionStorage.removeItem(k));
+  } catch { /* private mode */ }
+}
+
+function loadChat(userId: string | undefined): Msg[] {
+  if (!userId) return [];
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(chatKey(userId)) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
 export function MyloPanel() {
   const { open, setOpen } = useMylo();
+  const { me } = useSession();
+  const userId = me?.user.id;
   const name = useFirstName();
-  const [messages, setMessages] = useState<Msg[]>([]);
+  const [messages, setMessages] = useState<Msg[]>(() => loadChat(userId));
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [categories, setCategories] = useState<Record<string, string>>({});
@@ -109,6 +130,16 @@ export function MyloPanel() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open, setOpen, categories]);
+
+  // Keep the conversation for as long as this browser tab's session lasts.
+  useEffect(() => {
+    if (!userId) return;
+    try { sessionStorage.setItem(chatKey(userId), JSON.stringify(messages.slice(-40))); } catch { /* full or private */ }
+  }, [messages, userId]);
+
+  useEffect(() => {
+    if (open) list.current?.scrollTo({ top: list.current.scrollHeight });
+  }, [open]);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
@@ -224,37 +255,54 @@ export function MyloPanel() {
   );
 }
 
-/* ---------- once-per-visit hello ---------- */
+/* ---------- Mylo in the corner ---------- */
 
+const HELLO_CLOSED = "mylo-hello-closed";
+
+/**
+ * Mylo always stands in the bottom-right corner. On a new visit he says hello
+ * in a card that stays until you close it or start a chat; after that he stays
+ * as a small button that opens the chat. (On phones the Mylo tab does that job.)
+ */
 export function MyloGreeting() {
   const { open, setOpen } = useMylo();
   const name = useFirstName();
-  const [show, setShow] = useState(false);
+  const [hello, setHello] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    let seen = false;
-    try { seen = sessionStorage.getItem("mylo-greeted") === "1"; } catch { /* private mode */ }
-    if (seen) return;
-    const t1 = setTimeout(() => {
-      setShow(true);
-      try { sessionStorage.setItem("mylo-greeted", "1"); } catch { /* ignore */ }
-    }, 1200);
-    const t2 = setTimeout(() => setShow(false), 12000);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    let closed = false;
+    try { closed = sessionStorage.getItem(HELLO_CLOSED) === "1"; } catch { /* private mode */ }
+    if (closed) { setReady(true); return; }
+    const t = setTimeout(() => { setHello(true); setReady(true); }, 900);
+    return () => clearTimeout(t);
   }, []);
 
-  if (!show || open) return null;
-  return (
-    <div className="my-greet" role="status">
-      <div className="my-greet-inner">
-        <img className="my-greet-fig" src="/mylo/mylo-sm.webp" alt="" />
-        <div className="my-greet-text">
-          <b>Hi {name ?? "there"} <span aria-hidden="true">👋</span></b>
-          <span>Need something? Just ask.</span>
+  const closeHello = () => {
+    setHello(false);
+    try { sessionStorage.setItem(HELLO_CLOSED, "1"); } catch { /* ignore */ }
+  };
+
+  if (open || !ready) return null;
+  if (hello) {
+    return (
+      <div className="my-greet" role="status">
+        <div className="my-greet-inner">
+          <img className="my-greet-fig" src="/mylo/mylo-sm.webp" alt="" />
+          <div className="my-greet-text">
+            <b>Hi {name ?? "there"} <span aria-hidden="true">👋</span></b>
+            <span>Need something? Just ask.</span>
+          </div>
+          <button className="my-greet-go" onClick={() => { closeHello(); setOpen(true); }}>Ask Mylo</button>
+          <button className="my-greet-x" onClick={closeHello} aria-label="Hide greeting"><Close size={14} /></button>
         </div>
-        <button className="my-greet-go" onClick={() => { setShow(false); setOpen(true); }}>Ask Mylo</button>
-        <button className="my-greet-x" onClick={() => setShow(false)} aria-label="Dismiss"><Close size={14} /></button>
       </div>
-    </div>
+    );
+  }
+  return (
+    <button className="my-fab" onClick={() => setOpen(true)} aria-label="Ask Mylo">
+      <span className="my-fab-tip">Ask Mylo</span>
+      <span className="my-fab-ring"><img src="/mylo/mylo-bust.webp" alt="" /></span>
+    </button>
   );
 }

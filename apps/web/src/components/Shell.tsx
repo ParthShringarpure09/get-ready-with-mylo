@@ -5,24 +5,24 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "./Session";
 import { api, Capture } from "@/lib/api";
-import { MyloAvatar, MyloGreeting, MyloPanel, MyloProvider, useFirstName, useMylo } from "./Assistant";
-import { Camera, Hanger, Plus, Review, Search, Settings, SignOut, Sparkle, User } from "./Icons";
+import { clearMyloSession, MyloAvatar, MyloGreeting, MyloPanel, MyloProvider, useFirstName, useMylo } from "./Assistant";
+import { Camera, Hanger, Plus, Review, Settings, SignOut, Sparkle, User } from "./Icons";
+import { UploadProvider, useUpload } from "./Uploads";
 
 const NAV = [
   { href: "/wardrobe", label: "Wardrobe", icon: Hanger },
   { href: "/upload", label: "Add photo", icon: Camera },
   { href: "/review", label: "Review", icon: Review },
-  { href: "/search", label: "Search", icon: Search },
 ];
 
-function usePending(me: unknown, path: string) {
+function usePending(me: unknown, path: string, jobStatus: string | undefined) {
   const [pending, setPending] = useState(0);
   useEffect(() => {
     if (!me) return;
     api<Capture[]>("/captures?review_status=PENDING")
       .then((c) => setPending(c.length))
       .catch(() => setPending(0));
-  }, [me, path]);
+  }, [me, path, jobStatus]);
   return pending;
 }
 
@@ -59,9 +59,11 @@ function MeCard({ email, onSignOut }: { email: string; onSignOut: () => void }) 
 function Frame({ children }: { children: React.ReactNode }) {
   const { me, signOut } = useSession();
   const path = usePathname();
-  const pending = usePending(me, path);
+  const { running, job } = useUpload();
+  const pending = usePending(me, path, job?.status);
   const { open, setOpen } = useMylo();
   if (!me) return null;
+  const leave = () => { clearMyloSession(); signOut(); };
   const current = (href: string) => (path.startsWith(href) ? "page" : undefined);
 
   return (
@@ -74,6 +76,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             <Link key={href} href={href} className="nav-item" aria-current={current(href)}>
               <Icon size={18} />{label}
               {href === "/review" && pending > 0 && <span className="n" aria-label={`${pending} waiting`}>{pending}</span>}
+              {href === "/upload" && running && <span className="busy" aria-label="Analysing a photo" title="Analysing your photo" />}
             </Link>
           ))}
           <div className="sec">Assistant</div>
@@ -81,7 +84,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             <MyloAvatar size={20} thin />Ask Mylo<span className="kbd">⌘K</span>
           </button>
           <span className="nav-item dim" aria-disabled="true"><Sparkle size={16} />Outfits<span className="soon">Soon</span></span>
-          <MeCard email={me.user.email} onSignOut={signOut} />
+          <MeCard email={me.user.email} onSignOut={leave} />
         </aside>
 
         <div>
@@ -98,9 +101,12 @@ function Frame({ children }: { children: React.ReactNode }) {
 
       <nav className="tabs" aria-label="Main">
         <Link href="/wardrobe" aria-current={current("/wardrobe")}><Hanger size={22} />Wardrobe</Link>
-        <Link href="/search" aria-current={current("/search")}><Search size={22} />Search</Link>
-        <Link href="/upload" aria-current={current("/upload")} aria-label="Add photo">
-          <span className="plus"><Plus size={22} /></span>
+        <Link href="/review" aria-current={current("/review")}>
+          <Review size={22} />Review
+          {pending > 0 && <span className="n">{pending}</span>}
+        </Link>
+        <Link href="/upload" aria-current={current("/upload")} aria-label={running ? "Add photo, analysing" : "Add photo"}>
+          <span className="plus">{running ? <span className="busy light" /> : <Plus size={22} />}</span>
         </Link>
         <button className={open ? "on" : undefined} onClick={() => setOpen(!open)}>
           <MyloAvatar size={21} thin />Mylo
@@ -118,5 +124,5 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { me } = useSession();
   // Signed out: the sign-in page draws its own full-screen layout.
   if (!me) return <main>{children}</main>;
-  return <MyloProvider><Frame>{children}</Frame></MyloProvider>;
+  return <MyloProvider><UploadProvider><Frame>{children}</Frame></UploadProvider></MyloProvider>;
 }

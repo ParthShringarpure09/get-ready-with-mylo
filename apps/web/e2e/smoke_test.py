@@ -41,6 +41,11 @@ with sync_playwright() as p:
     page.locator('input[type="file"]').set_input_files(PHOTO)
     page.get_by_label("I agree").check()
     page.get_by_role("button", name="Analyse photo").click()
+    expect(page.get_by_text("Uploaded")).to_be_visible()
+    # Leave while it runs: the analysis carries on and the progress is still there on return.
+    page.get_by_role("link", name="Wardrobe", exact=True).click()
+    expect(page.get_by_role("heading", name="Wardrobe")).to_be_visible()
+    page.get_by_role("link", name="Add photo").first.click()
     expect(page.get_by_text("Found 3 garments")).to_be_visible(timeout=30000)
     page.screenshot(path=str(SHOTS / "3-upload-done.png"), full_page=True)
 
@@ -73,12 +78,8 @@ with sync_playwright() as p:
     page.get_by_label("Availability").select_option("IN_LAUNDRY")
     expect(page.get_by_text("Availability updated.")).to_be_visible()
 
-    page.get_by_role("link", name="Search").click()
-    page.get_by_label("Search your wardrobe").fill("navy jacket")
-    page.get_by_label("Available only").uncheck()
-    page.get_by_role("button", name="Search").click()
-    expect(page.locator(".tile").first).to_be_visible()
-    page.screenshot(path=str(SHOTS / "8-search.png"), full_page=True)
+    # Search has its own page no more: it lives in Mylo.
+    expect(page.get_by_role("link", name="Search")).to_have_count(0)
 
     # mobile
     m = browser.new_page(viewport={"width": 390, "height": 844})
@@ -103,6 +104,20 @@ with sync_playwright() as p:
     page.screenshot(path=str(SHOTS / "11-mylo.png"))
     page.keyboard.press("Escape")
     expect(page.locator(".my-panel")).to_have_count(0)
+    # Mylo stays in the corner after the hello is closed
+    if page.locator(".my-greet-x").count():
+        page.locator(".my-greet-x").click()
+    expect(page.get_by_role("button", name="Ask Mylo").last).to_be_visible()
+    # The chat lasts for the session: ask something, reload, it's still there.
+    page.keyboard.press("Control+k")
+    page.get_by_label("Message to Mylo").fill("do I have a navy jacket?")
+    page.get_by_label("Message to Mylo").press("Enter")
+    expect(page.locator(".my-reply")).to_have_count(1, timeout=30000)
+    page.reload()
+    expect(page.locator(".side")).to_be_visible()
+    page.keyboard.press("Control+k")
+    expect(page.locator(".my-user")).to_have_text("do I have a navy jacket?")
+    page.keyboard.press("Escape")
     page.screenshot(path=str(SHOTS / "10-account.png"), full_page=True)
     with page.expect_download() as download:
         page.get_by_role("link", name="Download my data").click()

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { API, api, ApiError, Capture, Category, groupCategories, Item, json } from "@/lib/api";
 import { Attributes } from "@/components/Attributes";
+import { useUpload } from "@/components/Uploads";
 
 function CaptureCard({
   capture, categories, onDone,
@@ -86,23 +87,32 @@ export default function ReviewPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { running, job } = useUpload();
 
   useEffect(() => {
     Promise.all([api<Capture[]>("/captures?review_status=PENDING"), api<Category[]>("/categories")])
       .then(([c, cats]) => { setCaptures(c); setCategories(cats); })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't load garments to review."));
-  }, []);
+  }, [job?.status]); // reload when a running analysis finishes
 
   return (
-    <>
-      <h1>Review</h1>
-      <p className="lede">
-        Check what Mylo found in your photos. Fix the name or category if needed, then add each garment
-        to your wardrobe or discard it. “Seen in photo” details were visible; “AI guess” details were inferred.
-      </p>
+    <div className="col wide">
+      <title>Review · Mylo</title>
+      <div className="head center">
+        <div>
+          <h1>Review</h1>
+          <p className="sub">
+            Check what Mylo found in your photos. Fix the name or category if needed, then add each garment
+            to your wardrobe or discard it. “Seen in photo” details were visible; “AI guess” details were inferred.
+          </p>
+        </div>
+      </div>
+      {running && (
+        <p className="notice" role="status">Mylo is still analysing your photo. New garments will appear here when it finishes.</p>
+      )}
       {message && <p className="notice ok" role="status">{message}</p>}
       {error && <p className="notice error" role="alert">{error}</p>}
-      {captures?.length === 0 && (
+      {captures?.length === 0 && !running && (
         <div className="panel">
           <p style={{ margin: 0 }}>Nothing waiting for review. <Link href="/upload">Add a photo</Link> to catalogue more garments.</p>
         </div>
@@ -115,6 +125,6 @@ export default function ReviewPage() {
           onDone={(msg) => { setMessage(msg); setCaptures((all) => all?.filter((x) => x.id !== c.id) ?? null); }}
         />
       ))}
-    </>
+    </div>
   );
 }
