@@ -10,28 +10,78 @@
           "category": "Suit jackets and blazers",
           "visibility": "mostly",
           "colour_hex": "#232a3f",
-          "details": {"lapel": "notch", "pockets": "two flap pockets, one chest welt pocket", "buttons": "not_visible"}
+          "details": {
+            "lapel": "notch",
+            "pockets": "two flap pockets, one chest welt pocket",
+            "buttons": "not_visible"
+          }
         },
         {
           "name": "Navy pinstripe waistcoat",
           "category": "Waistcoats",
           "visibility": "partial",
           "colour_hex": "#232a3f",
-          "details": {"buttons": "one button visible"}
+          "details": {
+            "buttons": "one button visible"
+          }
         },
         {
           "name": "Champagne satin tie",
           "category": "Ties",
           "visibility": "mostly",
           "colour_hex": "#e0d4ca",
-          "details": {"pattern": "solid"}
+          "details": {
+            "pattern": "solid"
+          }
         },
         {
           "name": "Grey check jacket in garment bag",
           "category": "Suit jackets and blazers",
           "visibility": "partial",
           "colour_hex": "#9a9a9a",
-          "details": {"pattern": "grey, black and white check with red overcheck", "buttons": "not_visible", "lapel": "not_visible"}
+          "details": {
+            "pattern": "grey, black and white check with red overcheck",
+            "buttons": "not_visible",
+            "lapel": "not_visible"
+          }
+        }
+      ]
+    },
+    {
+      "file": "knits_and_jeans_on_bed.jpg",
+      "notes": "DRAFT labels by Claude, 29 Nov 2026; Pa to verify. Laid on a busy black-and-white floral duvet. Not garments to catalogue: striped towel (top right), sandals on someone's feet and dark trousers/bag at the left edge, plastic box.",
+      "garments": [
+        {
+          "name": "Light grey zip-through knit jacket",
+          "category": "Knitwear",
+          "visibility": "mostly",
+          "colour_hex": "#b9bcbf",
+          "details": {
+            "closure": "full-length zip",
+            "collar": "stand collar",
+            "pattern": "solid"
+          }
+        },
+        {
+          "name": "Olive waffle-knit quarter-zip jumper",
+          "category": "Knitwear",
+          "visibility": "full",
+          "colour_hex": "#6b6f60",
+          "details": {
+            "closure": "quarter zip",
+            "pattern": "waffle knit",
+            "pockets": "not_visible"
+          }
+        },
+        {
+          "name": "Mid-wash straight jeans",
+          "category": "Jeans",
+          "visibility": "partial",
+          "colour_hex": "#6f8bab",
+          "details": {
+            "fit": "straight",
+            "pockets": "five-pocket"
+          }
         }
       ]
     }
