@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from mylo_api.config import get_settings
+from mylo_api.core import ai_budget
 from mylo_api.core.errors import ApiError, not_found
 from mylo_api.jobs import queue
 from mylo_api.jobs.garment_embedding import request_embedding
@@ -92,6 +93,7 @@ def create_upload(
             return existing, job, False
 
     _require_quota(db, user_id)
+    ai_budget.require_available(db)
     upload_id = uuid.uuid4()
     key = upload_key(user_id, upload_id)
     storage.put(key, image.data)
@@ -249,6 +251,8 @@ def confirm_capture(
             _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "needs_better_photo"})
         elif _reconstructions_today(db, user_id) >= get_settings().reconstructions_per_user_per_day:
             _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "daily_limit"})
+        elif ai_budget.is_exhausted(db):
+            _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "ai_paused"})
         else:
             _enqueue_reconstruction(db, user_id, item)
     request_embedding(db, user_id=user_id, item_id=item.id, upload_id=upload_id_of(item))
@@ -308,6 +312,7 @@ def request_reconstruction(db: Session, user_id: uuid.UUID, item_id: uuid.UUID) 
         raise ApiError(409, "already_queued", "An image is already being generated.")
     if _reconstructions_today(db, user_id) >= get_settings().reconstructions_per_user_per_day:
         raise ApiError(429, "reconstruction_quota_reached", "Daily image limit reached.")
+    ai_budget.require_available(db)
     job = _enqueue_reconstruction(db, user_id, item)
     db.commit()
     return job

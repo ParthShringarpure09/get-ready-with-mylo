@@ -27,7 +27,13 @@ router = APIRouter(tags=["auth"])
 
 
 def _client_ip(request: Request) -> str:
-    # Behind a proxy, configure uvicorn --proxy-headers so this is the real client.
+    """The caller's address for throttling. See Settings.trusted_proxy_hops."""
+    hops = get_settings().trusted_proxy_hops
+    if hops > 0:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if len(parts) >= hops:
+            return parts[-hops]
     return request.client.host if request.client else "unknown"
 
 

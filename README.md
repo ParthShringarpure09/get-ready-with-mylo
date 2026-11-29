@@ -13,7 +13,9 @@ get-ready-with-mylo/
 │   └── web/      Next.js web UI for garment intelligence (see apps/web/README.md)
 ├── docs/
 ├── infra/
-│   └── postgres/ Docker Compose stack for PostgreSQL + pgvector
+│   ├── postgres/ Docker Compose stack for PostgreSQL + pgvector (development)
+│   ├── minio/    Optional local S3-compatible storage
+│   └── stack/    The whole app in containers, configured as in production
 ├── secrets/      Local-only credential files (gitignored, not committed)
 └── README.md
 ```
@@ -107,6 +109,20 @@ Tests connect to the real Dockerized database (reading credentials directly
 from `secrets/`), so the Postgres stack must be running first.
 
 See `apps/api/README.md` for backend-specific details.
+
+## Run the whole app in containers
+
+Database, migrations, API, worker and web app, configured as in production
+(docs off, JSON logs). It uses its own database volume, separate from the
+development one.
+
+```bash
+printf '%s' "$OPENAI_API_KEY" > secrets/openai_api_key   # once
+docker compose -f infra/stack/docker-compose.yml up --build -d
+open http://localhost:3000
+```
+
+Operations, deletion/export, spending cap and CI: `docs/architecture/operations.md`.
 
 ## Troubleshooting
 

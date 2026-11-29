@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from mylo_api.account.routes import export_limiter
 from mylo_api.core.rate_limit import login_limiter
 from mylo_api.db.session import get_db
 from mylo_api.main import app
@@ -55,6 +56,7 @@ def api(test_db_engine: Engine) -> Iterator[type]:
 
     app.dependency_overrides[get_db] = _db
     login_limiter.reset()
+    export_limiter.reset()
     try:
         yield _Api
     finally:
@@ -62,6 +64,9 @@ def api(test_db_engine: Engine) -> Iterator[type]:
         login_limiter.reset()
         with test_db_engine.begin() as conn:
             conn.execute(text("DELETE FROM app.users WHERE email LIKE 'pytest-%@example.com'"))
+            # The spending ledger keeps rows after users go (SET NULL). In the
+            # test database they would pile up and eventually trip the cap.
+            conn.execute(text("DELETE FROM app.ai_usage_events"))
 
 
 class _Api:

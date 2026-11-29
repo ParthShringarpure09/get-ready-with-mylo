@@ -109,3 +109,15 @@ def test_whole_photo_pipeline_runs_on_s3(api, s3, test_db_engine) -> None:
         assert not any("/generated/" in k for k in keys_after)  # item's files removed
     finally:
         app.dependency_overrides.pop(get_storage, None)
+
+
+def test_delete_prefix_removes_only_that_users_objects(s3) -> None:
+    store = S3Storage(BUCKET, client=s3)
+    for i in range(1005):  # more than one list page (1000 keys)
+        store.put(f"users/u1/crops/{i}.jpg", b"x")
+    store.put("users/u10/uploads/keep.jpg", b"other user, same prefix start")
+    assert store.delete_prefix("users/u1/") == 1005
+    assert s3.list_objects_v2(Bucket=BUCKET, Prefix="users/u1/").get("KeyCount") == 0
+    assert store.get("users/u10/uploads/keep.jpg")
+    with pytest.raises(ValueError):
+        store.delete_prefix("users/u1")  # a prefix must end with "/"

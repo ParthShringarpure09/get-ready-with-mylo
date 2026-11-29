@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from mylo_api.auth.deps import Auth, DbSession
+from mylo_api.core import ai_budget
 from mylo_api.intelligence.embeddings import EmbeddingError, TextEmbedder, get_text_embedder
 from mylo_api.search import service
 from mylo_api.wardrobe.schemas import Availability, ItemOut
@@ -58,6 +59,10 @@ def search(
     db: DbSession,
     embedder: Annotated[TextEmbedder | None, Depends(text_embedder_dep)],
 ) -> Any:
+    # Query embeddings are a paid call too (tiny, not recorded): skip them
+    # once the month's AI budget is used up, and fall back to keywords.
+    if embedder is not None and body.query and ai_budget.is_exhausted(db):
+        embedder = None
     result = service.search(
         db,
         auth.user.id,

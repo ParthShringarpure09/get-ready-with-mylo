@@ -36,6 +36,7 @@ first-party and no CORS setup is needed.
 | `/wardrobe` | Grid of garments (clean generated image when its colour check passed, else your photo, else a colour swatch); filter by category and availability; add a garment by hand |
 | `/wardrobe/[id]` | Switch between your photo and the generated image (always labelled as generated, with the colour-check result); rename; change availability; regenerate the image; delete |
 | `/search` | Describe what you want; results say whether they matched on words, meaning or looks; "More like this" |
+| `/account` | Download all your data (zip); delete your account (password + confirmation). Open it from your email address in the top bar |
 
 ## Test without spending on OpenAI
 
@@ -51,7 +52,8 @@ MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg
 
 It signs up, uploads, reviews, confirms and discards garments, opens the
 wardrobe and an item, changes availability, searches, checks a phone-sized
-layout and signs out, saving screenshots to `e2e/screenshots/`. The first run
+layout, downloads the data export and deletes the account, saving screenshots
+to `e2e/screenshots/`. The first run
 may need `uv run --project ../api --with playwright playwright install chromium`.
 
 ## Design

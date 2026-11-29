@@ -7,6 +7,7 @@ string references lazily, after all modules have loaded), but is kept
 roughly dependency-ordered for readability.
 """
 
+from mylo_api.models.ai_usage import AiUsageEvent
 from mylo_api.models.asset import GarmentAsset
 from mylo_api.models.capture import CaptureRecord
 from mylo_api.models.category import Category
@@ -26,6 +27,7 @@ from mylo_api.models.user import User
 from mylo_api.models.wardrobe import WardrobeItem
 
 __all__ = [
+    "AiUsageEvent",
     "CaptureRecord",
     "Category",
     "Context",

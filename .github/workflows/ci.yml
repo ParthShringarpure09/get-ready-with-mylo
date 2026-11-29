@@ -1,0 +1,94 @@
+# Runs on every push and pull request. No secrets needed: no OpenAI calls
+# (live tests skip themselves without a key), and the database is a
+# throwaway container with passwords generated per run.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (lint, tests, dependency audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Start Postgres + pgvector (same setup as local development)
+        working-directory: .
+        run: |
+          mkdir -p secrets
+          for name in mylo_admin_password mylo_app_password mylo_migrator_password; do
+            openssl rand -hex 16 > "secrets/$name"
+          done
+          docker compose -f infra/postgres/docker-compose.yml up -d --wait
+
+      - uses: astral-sh/setup-uv@v8.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+
+      - name: Install (locked)
+        run: uv sync --frozen
+
+      - name: Lint
+        run: |
+          uv run ruff check src tests alembic
+          uv run ruff format --check src tests alembic
+
+      - name: Tests
+        run: uv run pytest -q
+
+      - name: Dependency audit (known vulnerabilities, all extras)
+        run: |
+          uv export --frozen --no-dev --all-extras --no-emit-project \
+            --format requirements.txt -o "$RUNNER_TEMP/requirements.txt"
+          uvx pip-audit --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+
+  web:
+    name: Web (types, build, dependency audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Dependency audit (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  images:
+    name: Docker images build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build API image
+        run: docker build -t mylo-api:ci apps/api
+      - name: Build web image
+        run: docker build -t mylo-web:ci --build-arg MYLO_API_URL=http://api:8000 apps/web
+      - name: Smoke test the API image (non-root, imports, migrations present)
+        run: |
+          test "$(docker run --rm mylo-api:ci id -u)" = "10001"
+          docker run --rm -e MYLO_POSTGRES_APP_PASSWORD=x mylo-api:ci \
+            python -c "import mylo_api.main; print('app imports ok')"
+          docker run --rm mylo-api:ci ls alembic/versions

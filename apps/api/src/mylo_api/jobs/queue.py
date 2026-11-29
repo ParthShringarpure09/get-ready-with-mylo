@@ -99,3 +99,15 @@ def mark_failed(db: Session, job: ProcessingJob, error: str) -> None:
         job.status = "QUEUED"
         job.run_after = _now() + timedelta(seconds=delay)
     db.commit()
+
+
+def defer(db: Session, job: ProcessingJob, *, seconds: int, reason: str) -> None:
+    """Put a claimed job back without spending an attempt (e.g. the AI
+    budget is used up). It runs again after `seconds`."""
+    job.status = "QUEUED"
+    job.attempts = max(job.attempts - 1, 0)
+    job.locked_at = None
+    job.locked_by = None
+    job.last_error = reason[:500]
+    job.run_after = _now() + timedelta(seconds=seconds)
+    db.commit()

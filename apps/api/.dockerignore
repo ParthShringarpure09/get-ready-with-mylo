@@ -1,0 +1,14 @@
+# Only pyproject, lock, README, src and alembic are needed in the image.
+.venv/
+.env
+.env.*
+!.env.example
+var/
+tests/
+scripts/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+Dockerfile
+.dockerignore

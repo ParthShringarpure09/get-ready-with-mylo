@@ -1,0 +1,136 @@
+# The whole app in containers, configured as in production:
+#   Postgres + pgvector -> migrations (one-off) -> API + worker -> web
+#
+# Separate from infra/postgres (your dev database on :5433): this stack has
+# its own database volume and publishes only the web app, on :3000.
+#
+# One-time setup (from the repo root; files in secrets/ are gitignored):
+#   printf '%s' "$OPENAI_API_KEY" > secrets/openai_api_key
+#   (the three Postgres password files already exist from infra/postgres)
+#
+# Run:
+#   docker compose -f infra/stack/docker-compose.yml up --build -d
+#   open http://localhost:3000
+#   docker compose -f infra/stack/docker-compose.yml logs -f api worker
+#   docker compose -f infra/stack/docker-compose.yml run --rm migrate   # after pulling new migrations
+#
+# S3 storage instead of the local volume: start infra/minio, then set the
+# MYLO_STORAGE_BACKEND / MYLO_S3_* values under x-app-env below.
+name: mylo-stack
+
+x-app-env: &app-env
+  MYLO_ENVIRONMENT: production
+  MYLO_POSTGRES_HOST: db
+  MYLO_POSTGRES_PORT: "5432"
+  MYLO_POSTGRES_DB: mylo_db
+  MYLO_POSTGRES_APP_USER: mylo_app
+  MYLO_POSTGRES_APP_PASSWORD_FILE: /run/secrets/mylo_app_password
+  MYLO_OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+  MYLO_STORAGE_BACKEND: local
+  MYLO_STORAGE_DIR: /data/storage
+  MYLO_AI_MONTHLY_BUDGET_USD: ${MYLO_AI_MONTHLY_BUDGET_USD:-20}
+  # http://localhost counts as a secure context, so Secure cookies work here.
+  MYLO_COOKIE_SECURE: "true"
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mylo_db
+      POSTGRES_USER: mylo_admin
+      POSTGRES_PASSWORD_FILE: /run/secrets/mylo_admin_password
+    volumes:
+      - db_data:/var/lib/postgresql
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+    secrets: [mylo_admin_password, mylo_app_password, mylo_migrator_password]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mylo_admin -d mylo_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [backend]
+
+  # Applies Alembic migrations with the migrator role, then exits. The API
+  # and worker start only after it succeeds.
+  migrate:
+    build: ../../apps/api
+    image: mylo-api:local
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *app-env
+      MYLO_POSTGRES_MIGRATOR_USER: mylo_migrator
+      MYLO_POSTGRES_MIGRATOR_PASSWORD_FILE: /run/secrets/mylo_migrator_password
+    secrets: [mylo_app_password, mylo_migrator_password, openai_api_key]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+    networks: [backend]
+
+  api:
+    build: ../../apps/api  # same image as migrate; cached after the first build
+    image: mylo-api:local
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      # Nothing in front of the web container here appends X-Forwarded-For,
+      # so every request seems to come from the web container: the per-IP
+      # login limit acts as one shared limit. Behind a load balancer that
+      # appends the client address, set this to 1.
+      MYLO_TRUSTED_PROXY_HOPS: "0"
+    secrets: [mylo_app_password, openai_api_key]
+    volumes:
+      - media:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks: [backend]
+
+  worker:
+    build: ../../apps/api
+    image: mylo-api:local
+    command: ["python", "-m", "mylo_api.worker"]
+    restart: unless-stopped
+    environment: *app-env
+    secrets: [mylo_app_password, openai_api_key]
+    volumes:
+      - media:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 60s  # let the current job finish (SIGTERM is handled)
+    healthcheck:
+      disable: true  # no HTTP server in the worker
+    networks: [backend]
+
+  web:
+    build:
+      context: ../../apps/web
+      args:
+        MYLO_API_URL: http://api:8000
+    image: mylo-web:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [backend]
+
+volumes:
+  db_data:
+    name: mylo_stack_db_data
+  media:
+    name: mylo_stack_media
+
+networks:
+  backend:
+    name: mylo_stack_backend
+
+secrets:
+  mylo_admin_password:
+    file: ../../secrets/mylo_admin_password
+  mylo_app_password:
+    file: ../../secrets/mylo_app_password
+  mylo_migrator_password:
+    file: ../../secrets/mylo_migrator_password
+  openai_api_key:
+    file: ../../secrets/openai_api_key

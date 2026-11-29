@@ -48,7 +48,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <div className="account">
-            <span className="muted">{me.user.email}</span>
+            <Link href="/account" className="muted" aria-current={path === "/account" ? "page" : undefined}>
+              {me.user.email}
+            </Link>
             <button className="link-button" onClick={signOut}>
               Sign out
             </button>

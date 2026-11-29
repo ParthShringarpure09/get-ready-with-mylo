@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError, json } from "@/lib/api";
 import { useSession } from "@/components/Session";
 
@@ -13,6 +13,11 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const { refresh } = useSession();
   const router = useRouter();
+  const [deleted, setDeleted] = useState(false);
+
+  useEffect(() => {
+    setDeleted(new URLSearchParams(window.location.search).get("deleted") === "1");
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -36,6 +41,7 @@ export default function LoginPage() {
     <div className="panel">
       <h1>{mode === "in" ? "Sign in" : "Create account"}</h1>
       <p className="lede">Your wardrobe, catalogued from your own photos.</p>
+      {deleted && <p className="notice ok" role="status">Your account and all its data have been deleted.</p>}
       <form onSubmit={submit}>
         <div className="field">
           <label htmlFor="email">Email</label>

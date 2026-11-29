@@ -138,6 +138,12 @@ export default function ItemPage() {
           {rec?.status === "NOT_QUEUED" && rec.reason === "needs_better_photo" && (
             <p className="notice warn small">No product image: the garment was mostly hidden in the photo.</p>
           )}
+          {rec?.status === "NOT_QUEUED" && rec.reason === "daily_limit" && (
+            <p className="notice warn small">No product image yet: today's image limit was reached. Generate it tomorrow.</p>
+          )}
+          {rec?.status === "NOT_QUEUED" && rec.reason === "ai_paused" && (
+            <p className="notice warn small">No product image yet: image generation is paused. Try again later.</p>
+          )}
         </div>
 
         <div className="stack">

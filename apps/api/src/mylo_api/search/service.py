@@ -173,7 +173,7 @@ def search(
         }
         rankings["keyword"] = _bm25(query, docs)
         if text_embedder is None:
-            notes.append("Semantic search unavailable (no text embedder configured).")
+            notes.append("Semantic search unavailable right now; showing keyword matches.")
         else:
             try:
                 [qvec] = text_embedder.embed_texts([query.strip()])

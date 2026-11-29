@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Protocol
@@ -31,6 +32,15 @@ class Storage(Protocol):
     def put(self, key: str, data: bytes) -> None: ...
     def get(self, key: str) -> bytes: ...
     def delete(self, key: str) -> None: ...
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every object under `prefix` (must end with "/"). Returns the count."""
+        ...
+
+
+def _check_prefix(prefix: str) -> str:
+    if not prefix.endswith("/") or not _KEY_PATTERN.match(prefix) or ".." in prefix:
+        raise ValueError(f"invalid storage prefix: {prefix!r}")
+    return prefix
 
 
 class LocalFileStorage:
@@ -59,6 +69,14 @@ class LocalFileStorage:
 
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
+
+    def delete_prefix(self, prefix: str) -> int:
+        folder = self._path(_check_prefix(prefix).rstrip("/"))
+        if not folder.is_dir():
+            return 0
+        count = sum(1 for p in folder.rglob("*") if p.is_file())
+        shutil.rmtree(folder)
+        return count
 
 
 class S3Storage:
@@ -112,6 +130,22 @@ class S3Storage:
     def delete(self, key: str) -> None:
         self._client.delete_object(Bucket=self.bucket, Key=self._check(key))
 
+    def delete_prefix(self, prefix: str) -> int:
+        paginator = self._client.get_paginator("list_objects_v2")
+        deleted = 0
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=_check_prefix(prefix)):
+            keys = [{"Key": obj["Key"]} for obj in page.get("Contents", [])]
+            if not keys:
+                continue
+            # list_objects_v2 pages hold at most 1000 keys: one delete call each.
+            result = self._client.delete_objects(
+                Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True}
+            )
+            if result.get("Errors"):
+                raise RuntimeError(f"{len(result['Errors'])} objects not deleted under {prefix}")
+            deleted += len(keys)
+        return deleted
+
 
 @lru_cache
 def get_storage() -> Storage:
@@ -131,6 +165,11 @@ def get_storage() -> Storage:
 
 # FastAPI dependency; tests override `get_storage` to use a temp directory.
 StorageDep = Annotated[Storage, Depends(get_storage)]
+
+
+def user_prefix(user_id: object) -> str:
+    """Every object belonging to a user lives under this prefix."""
+    return f"users/{user_id}/"
 
 
 def upload_key(user_id: object, upload_id: object) -> str:

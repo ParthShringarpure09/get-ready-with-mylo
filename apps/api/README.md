@@ -18,8 +18,9 @@ apps/api/
 ├── src/mylo_api/
 │   ├── main.py            FastAPI app, lifespan, /health, router wiring
 │   ├── config.py          Settings (pydantic-settings, MYLO_* env vars)
-│   ├── core/              security (Argon2id, tokens), errors, rate limiting
+│   ├── core/              security, errors, rate limiting, logs, middleware, AI budget
 │   ├── auth/              register/login/logout/me, sessions, CSRF, profile
+│   ├── account/           delete my account, export my data
 │   ├── wardrobe/          owner-scoped wardrobe item CRUD, categories
 │   ├── media/             image validation (EXIF strip), private storage
 │   ├── intelligence/      OpenAI garment analyzer + structured output schema
@@ -69,6 +70,24 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_S3_BUCKET`, `MYLO_S3_ENDPOINT_URL`, `MYLO_S3_REGION` | | S3 settings (endpoint only for MinIO/R2) |
 | `MYLO_S3_ACCESS_KEY_ID`, `MYLO_S3_SECRET_ACCESS_KEY` | | Or the standard `AWS_*` variables |
 | `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
+| `MYLO_AI_MONTHLY_BUDGET_USD` | `50` | Global cap on estimated AI spend per calendar month (all users) |
+| `MYLO_AI_COST_*_USD` | `0.05` / `0.25` / `0.0001` | Per-call estimates: photo analysis / product image / text embedding |
+| `MYLO_LOG_LEVEL`, `MYLO_LOG_JSON` | `INFO`, on in production | JSON lines with request ids |
+| `MYLO_EXPOSE_DOCS` | off in production | `/docs`, `/redoc`, `/openapi.json` |
+| `MYLO_TRUSTED_PROXY_HOPS` | `0` | Proxies that append to `X-Forwarded-For` (1 behind a load balancer) |
+| `MYLO_DB_POOL_SIZE`, `MYLO_DB_MAX_OVERFLOW` | `5`, `5` | Connections per process |
+| `MYLO_<NAME>_FILE` | | In containers: read `MYLO_<NAME>` from this file (Docker secrets) |
+
+## Containers
+
+`Dockerfile` builds one image for the API, the worker and migrations; see
+`docs/architecture/operations.md` and `infra/stack/docker-compose.yml`.
+
+```bash
+docker build -t mylo-api .
+docker run --rm mylo-api alembic upgrade head        # with MYLO_* settings
+docker run --rm mylo-api python -m mylo_api.worker
+```
 
 ## Database access
 

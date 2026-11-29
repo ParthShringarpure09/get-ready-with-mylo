@@ -3,6 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,20 @@ class Settings(BaseSettings):
     postgres_migrator_password: str | None = None
 
     sqlalchemy_echo: bool = False
+    # Connections per API/worker process (SQLAlchemy pool). Keep
+    # (processes x (pool_size + max_overflow)) under Postgres max_connections.
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout_seconds: int = 10
+
+    # --- Operations -------------------------------------------------------
+    log_level: str = "INFO"
+    # JSON lines (one object per log record) for log collectors. Defaults to
+    # on in production, off elsewhere.
+    log_json: bool | None = None
+    # Interactive API docs (/docs, /redoc, /openapi.json). Defaults to off in
+    # production, on elsewhere.
+    expose_docs: bool | None = None
 
     # --- Authentication / sessions -------------------------------------
     # Server-side sessions: the cookie holds a random token; the database
@@ -45,6 +60,13 @@ class Settings(BaseSettings):
     # `Secure` cookies are only sent over HTTPS. Browsers treat
     # http://localhost as a secure context, so this can stay True locally.
     cookie_secure: bool = True
+
+    # How many proxies in front of the app APPEND the client address to
+    # X-Forwarded-For (a cloud load balancer, Cloudflare). The client IP is
+    # the entry that many places from the right; anything further left was
+    # written by the client and is ignored. 0 = use the TCP peer address.
+    # Next.js passes the header through without appending, so it is not counted.
+    trusted_proxy_hops: int = 0
 
     # Login throttling (in-process; see core/rate_limit.py for limits).
     login_max_attempts_per_email: int = 10
@@ -78,11 +100,47 @@ class Settings(BaseSettings):
     reconstruction_quality: str = "high"
     reconstructions_per_user_per_day: int = 30
 
+    # --- AI spending cap ------------------------------------------------
+    # Ceiling on estimated OpenAI spend across ALL users per calendar month
+    # (UTC). Each paid call is recorded in `ai_usage_events` before it is
+    # made; once the month's total would pass the cap, new uploads and image
+    # requests are refused and queued jobs wait until there is budget again.
+    # 0 pauses all paid AI calls.
+    ai_monthly_budget_usd: float = 50.0
+    # Conservative per-call estimates (USD). Check them against OpenAI's
+    # current prices and the token counts recorded in processing_jobs.result.
+    ai_cost_photo_analysis_usd: float = 0.05
+    ai_cost_reconstruction_usd: float = 0.25
+    ai_cost_text_embedding_usd: float = 0.0001
+    # How long a job waits before re-checking the budget.
+    ai_budget_retry_seconds: int = 3600
+
     # --- Background jobs ------------------------------------------------
     job_max_attempts: int = 3
     job_retry_base_seconds: int = 30
     job_stale_after_seconds: int = 10 * 60
     worker_poll_seconds: float = 2.0
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> "Settings":
+        if self.environment == "production":
+            if not self.cookie_secure:
+                raise ValueError("MYLO_COOKIE_SECURE must be true in production.")
+            if self.expose_docs:
+                raise ValueError("MYLO_EXPOSE_DOCS must not be enabled in production.")
+        return self
+
+    @property
+    def docs_enabled(self) -> bool:
+        if self.expose_docs is not None:
+            return self.expose_docs
+        return self.environment != "production"
+
+    @property
+    def json_logs(self) -> bool:
+        if self.log_json is not None:
+            return self.log_json
+        return self.environment == "production"
 
     @property
     def database_url(self) -> str:
