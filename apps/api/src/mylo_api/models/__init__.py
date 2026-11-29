@@ -17,6 +17,7 @@ from mylo_api.models.outfit import Outfit, OutfitItem
 from mylo_api.models.preference import PreferenceProfile
 from mylo_api.models.profile import UserProfile
 from mylo_api.models.purchase import Purchase, PurchaseReceiptAsset
+from mylo_api.models.session import UserSession
 from mylo_api.models.shopping import OutfitShoppingSuggestion, ShoppingList, ShoppingListItem
 from mylo_api.models.subscription import Subscription, SubscriptionPlan, UsageRecord
 from mylo_api.models.user import User
@@ -41,6 +42,7 @@ __all__ = [
     "SubscriptionPlan",
     "UsageRecord",
     "User",
+    "UserSession",
     "UserProfile",
     "WardrobeItem",
 ]

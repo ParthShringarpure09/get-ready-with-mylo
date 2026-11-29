@@ -35,6 +35,22 @@ class Settings(BaseSettings):
 
     sqlalchemy_echo: bool = False
 
+    # --- Authentication / sessions -------------------------------------
+    # Server-side sessions: the cookie holds a random token; the database
+    # stores only its SHA-256 hash (see models/session.py).
+    session_cookie_name: str = "mylo_session"
+    csrf_cookie_name: str = "mylo_csrf"
+    csrf_header_name: str = "X-CSRF-Token"
+    session_ttl_days: int = 14
+    # `Secure` cookies are only sent over HTTPS. Browsers treat
+    # http://localhost as a secure context, so this can stay True locally.
+    cookie_secure: bool = True
+
+    # Login throttling (in-process; see core/rate_limit.py for limits).
+    login_max_attempts_per_email: int = 10
+    login_max_attempts_per_ip: int = 50
+    login_window_seconds: int = 15 * 60
+
     @property
     def database_url(self) -> str:
         """Connection URL for the application role (read/write, no DDL)."""

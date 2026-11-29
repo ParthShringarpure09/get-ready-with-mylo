@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String
+from sqlalchemy import CheckConstraint, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from mylo_api.db.base import Base
@@ -26,18 +26,21 @@ if TYPE_CHECKING:
     from mylo_api.models.wardrobe import WardrobeItem
 
 
+USER_STATUSES = ("ACTIVE", "SUSPENDED", "PENDING_DELETION")
+
+
 class User(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     """Core account identity.
 
-    `status` (account lifecycle) has no CHECK constraint: the design doc
-    gives no candidate values at all for it, and explicitly says it
-    "require[s] a named CHECK constraint once the allowed values are
-    finalised" — unresolved, so the column is left as plain `VARCHAR(30)`.
-    `password_hash` is nullable to support identity-provider authentication;
-    authentication provider selection is not finalised (unresolved).
+    `status` allowed values were finalised in Phase 2 (approved 2026-11-29):
+    `ACTIVE`, `SUSPENDED`, `PENDING_DELETION`, enforced by a named CHECK.
+    Authentication is in-house (Argon2id + server-side sessions); see
+    `docs/architecture/auth.md`. `password_hash` stays nullable so an
+    identity provider can still be added later without a schema change.
     """
 
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint(f"status IN {USER_STATUSES}", name="status_valid"),)
 
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)

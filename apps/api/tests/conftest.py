@@ -96,3 +96,17 @@ def test_db_engine() -> Iterator[Engine]:
         yield engine
     finally:
         engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _test_db_at_head() -> None:
+    """Bring `mylo_test_db` to the latest revision before any test runs.
+
+    Previously the invariant tests relied on `test_migrations.py` having run
+    first; on a fresh database they failed purely because of test order.
+    """
+    result = run_alembic("upgrade", "head")
+    assert result.returncode == 0, result.stderr
+
+
+from api_helpers import api  # noqa: E402,F401 - registers the `api` fixture

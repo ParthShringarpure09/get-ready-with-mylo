@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,18 +23,22 @@ if TYPE_CHECKING:
     from mylo_api.models.user import User
 
 
+AVAILABILITY_STATUSES = ("AVAILABLE", "IN_LAUNDRY", "STORED_AWAY", "RETIRED")
+ITEM_SOURCES = ("MANUAL", "PHOTO_CAPTURE", "SEED")
+
+
 class WardrobeItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A garment a user has confirmed they own.
 
     There is deliberately no `ownership_state` column: ownership is implied
-    by the row's existence. `availability_status` and `source` are plain
-    `VARCHAR(30)` with **no CHECK constraint** — both are explicitly
-    unresolved pending approval:
+    by the row's existence. Allowed values were finalised in Phase 2
+    (approved 2026-11-29) and are enforced by named CHECK constraints:
 
-    - `availability_status`: design §3.5 lists `AVAILABLE`, `IN_LAUNDRY`,
-      `STORED_AWAY`, `RETIRED` as "proposed... until the final allowed set
-      is approved" — explicitly not to be finalised yet.
-    - `source`: no candidate values are given anywhere in the design doc.
+    - `availability_status`: `AVAILABLE`, `IN_LAUNDRY`, `STORED_AWAY`,
+      `RETIRED` (the set proposed in design §3.5).
+    - `source`: `MANUAL` (user-entered), `PHOTO_CAPTURE` (confirmed from a
+      photo capture), `SEED` (development seed data). Clients can only
+      create `MANUAL` items; the server sets the others.
 
     Leaf-category assignment is enforced by a Postgres trigger (added in
     the migration), not a table constraint.
@@ -45,6 +49,12 @@ class WardrobeItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """
 
     __tablename__ = "wardrobe_items"
+    __table_args__ = (
+        CheckConstraint(
+            f"availability_status IN {AVAILABILITY_STATUSES}", name="availability_status_valid"
+        ),
+        CheckConstraint(f"source IN {ITEM_SOURCES}", name="source_valid"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True

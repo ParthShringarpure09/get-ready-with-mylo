@@ -1,0 +1,76 @@
+"""/wardrobe/items and /categories routes. All require a signed-in user."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import APIRouter, Query, Response, status
+
+from mylo_api.auth.deps import Auth, DbSession
+from mylo_api.wardrobe import service
+from mylo_api.wardrobe.schemas import (
+    Availability,
+    CategoryOut,
+    ItemCreate,
+    ItemOut,
+    ItemPage,
+    ItemPatch,
+)
+
+router = APIRouter(tags=["wardrobe"])
+
+
+@router.get("/wardrobe/items", response_model=ItemPage)
+def list_items(
+    auth: Auth,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=service.MAX_PAGE_SIZE),
+    cursor: str | None = None,
+    category_id: uuid.UUID | None = None,
+    availability_status: Availability | None = None,
+) -> Any:
+    items, next_cursor = service.list_items(
+        db,
+        auth.user.id,
+        limit=limit,
+        cursor=cursor,
+        category_id=category_id,
+        availability_status=availability_status,
+    )
+    return ItemPage(items=[ItemOut.model_validate(i) for i in items], next_cursor=next_cursor)
+
+
+@router.post("/wardrobe/items", response_model=ItemOut, status_code=status.HTTP_201_CREATED)
+def create_item(body: ItemCreate, auth: Auth, db: DbSession) -> Any:
+    return service.create_item(db, auth.user.id, body)
+
+
+@router.get("/wardrobe/items/{item_id}", response_model=ItemOut)
+def get_item(item_id: uuid.UUID, auth: Auth, db: DbSession) -> Any:
+    return service.get_item(db, auth.user.id, item_id)
+
+
+@router.patch("/wardrobe/items/{item_id}", response_model=ItemOut)
+def update_item(item_id: uuid.UUID, body: ItemPatch, auth: Auth, db: DbSession) -> Any:
+    return service.update_item(db, auth.user.id, item_id, body)
+
+
+@router.delete("/wardrobe/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_item(item_id: uuid.UUID, auth: Auth, db: DbSession) -> Response:
+    service.delete_item(db, auth.user.id, item_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/categories", response_model=list[CategoryOut], tags=["categories"])
+def list_categories(auth: Auth, db: DbSession) -> Any:
+    return [
+        CategoryOut(
+            id=c.id,
+            parent_id=c.parent_id,
+            name=c.name,
+            taxonomy_version=c.taxonomy_version,
+            is_leaf=is_leaf,
+        )
+        for c, is_leaf in service.list_categories(db)
+    ]

@@ -16,8 +16,12 @@ apps/api/
 │   └── versions/
 ├── alembic.ini
 ├── src/mylo_api/
-│   ├── main.py            FastAPI app, lifespan, /health
+│   ├── main.py            FastAPI app, lifespan, /health, router wiring
 │   ├── config.py          Settings (pydantic-settings, MYLO_* env vars)
+│   ├── core/              security (Argon2id, tokens), errors, rate limiting
+│   ├── auth/              register/login/logout/me, sessions, CSRF, profile
+│   ├── wardrobe/          owner-scoped wardrobe item CRUD, categories
+│   ├── models/            SQLAlchemy models (20 product entities + user_sessions)
 │   └── db/
 │       ├── base.py        Declarative Base, bound to the `app` schema
 │       └── session.py     Engine, SessionLocal, get_db() dependency
@@ -44,6 +48,10 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_POSTGRES_MIGRATOR_USER` | `mylo_migrator` | Used by Alembic only |
 | `MYLO_POSTGRES_MIGRATOR_PASSWORD` | *(required for migrations)* | Must match `secrets/mylo_migrator_password` |
 | `MYLO_SQLALCHEMY_ECHO` | `false` | Log SQL statements |
+| `MYLO_SESSION_TTL_DAYS` | `14` | Sliding session lifetime |
+| `MYLO_COOKIE_SECURE` | `true` | Keep `true`; browsers accept Secure cookies on http://localhost |
+| `MYLO_LOGIN_MAX_ATTEMPTS_PER_EMAIL` | `10` | Per 15-minute window |
+| `MYLO_LOGIN_MAX_ATTEMPTS_PER_IP` | `50` | Per 15-minute window |
 
 ## Database access
 
@@ -80,6 +88,30 @@ No product tables exist yet.
 uv run uvicorn mylo_api.main:app --reload
 ```
 
+Interactive API docs: http://localhost:8000/docs
+
+## API (v1)
+
+All routes are under `/api/v1`. Errors always look like
+`{"error": {"code": "...", "message": "..."}}`.
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | public | `{email, password}`; password 12–256 chars; 409 if email taken |
+| POST | `/auth/login` | public | Sets `mylo_session` (HttpOnly) + `mylo_csrf` cookies; returns `csrf_token` |
+| POST | `/auth/logout` | session + CSRF | Revokes the session |
+| GET | `/auth/me` | session | User + profile |
+| GET / PATCH | `/me/profile` | session (+ CSRF for PATCH) | locale, style/sizing preferences, settings |
+| GET | `/categories` | session | v1 taxonomy with `is_leaf` |
+| GET | `/wardrobe/items` | session | Filters: `category_id`, `availability_status`; cursor pagination (`limit`, `cursor`) |
+| POST | `/wardrobe/items` | session + CSRF | `{category_id (leaf), title, attributes?, availability_status?}`; `source` is always `MANUAL` |
+| GET / PATCH / DELETE | `/wardrobe/items/{id}` | session (+ CSRF for writes) | Another user's item returns 404 |
+
+**CSRF:** every POST/PATCH/DELETE from a signed-in client must send the
+`mylo_csrf` cookie's value in an `X-CSRF-Token` header.
+
+See `docs/architecture/auth.md` for the design and its change-control record.
+
 ## Tests
 
 ```bash
@@ -98,6 +130,15 @@ developer's local `.env`. It covers:
 - That the app role cannot run DDL (permission denied as expected)
 - Session open/close lifecycle
 - Running `alembic upgrade head` end-to-end
+- Phase 2 (`test_api_*.py`, `test_controlled_values.py`): auth flows, cookie
+  flags, password/token storage, CSRF, throttling, profile, wardrobe CRUD,
+  pagination, the approved CHECK values, and cross-user isolation. Every
+  `/api/v1` route except register/login is checked for 401 when
+  unauthenticated, read automatically from the OpenAPI schema.
+
+API tests write to `mylo_test_db` only and delete the users they create.
+A session-scoped fixture migrates `mylo_test_db` to head before any test,
+so the suite passes on a fresh database regardless of test order.
 
 ## Code quality
 
@@ -108,8 +149,13 @@ uv run ruff format .
 
 ## Known issues / follow-ups
 
-- Tests run against the shared dev database rather than a dedicated test
-  database — acceptable at this foundation stage (no product data exists
-  yet), but worth revisiting once real tables/data exist.
+- Login throttling is in-process memory: it resets on restart and is not
+  shared between API processes. Move it to Redis/Postgres before scaling out.
+- Registration returns 409 for an existing email, which reveals that the
+  email is registered. Acceptable until email verification exists; then
+  switch to a generic "check your inbox" response.
+- Deleting a wardrobe item is a hard delete (assets, embeddings and outfit
+  links cascade in the DB). Object-storage files will need deleting too once
+  storage exists (Phase 3).
 - FastAPI's `TestClient` emits a `StarletteDeprecationWarning` about a
   future `httpx` → `httpx2` transition; this is upstream and non-blocking.

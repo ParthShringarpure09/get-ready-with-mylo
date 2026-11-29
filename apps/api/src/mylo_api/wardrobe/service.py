@@ -1,0 +1,147 @@
+"""Wardrobe service. Every function takes the owner's user id as a required
+argument; there is deliberately no way to load an item by id alone.
+
+Items owned by someone else are reported exactly like missing items (404),
+so ids can't be probed for existence.
+"""
+
+from __future__ import annotations
+
+import base64
+import uuid
+from datetime import datetime
+
+from sqlalchemy import and_, exists, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from mylo_api.core.errors import ApiError, not_found
+from mylo_api.models.category import Category
+from mylo_api.models.wardrobe import WardrobeItem
+from mylo_api.wardrobe.schemas import ItemCreate, ItemPatch
+
+MAX_PAGE_SIZE = 100
+_NON_NULLABLE = {"category_id", "title", "attributes", "availability_status"}
+
+
+def _require_leaf_category(db: Session, category_id: uuid.UUID) -> None:
+    """Friendly 422 up front; the DB trigger is the backstop."""
+    child = aliased(Category)
+    row = db.execute(
+        select(
+            Category.id,
+            exists().where(child.parent_id == Category.id).label("has_children"),
+        ).where(Category.id == category_id)
+    ).first()
+    if row is None:
+        raise ApiError(422, "unknown_category", "Category does not exist.")
+    if row.has_children:
+        raise ApiError(422, "category_not_leaf", "Choose a specific (leaf) category.")
+
+
+def get_item(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> WardrobeItem:
+    item = db.scalar(
+        select(WardrobeItem).where(WardrobeItem.id == item_id, WardrobeItem.user_id == owner_id)
+    )
+    if item is None:
+        raise not_found("Wardrobe item")
+    return item
+
+
+def create_item(db: Session, owner_id: uuid.UUID, data: ItemCreate) -> WardrobeItem:
+    _require_leaf_category(db, data.category_id)
+    item = WardrobeItem(
+        user_id=owner_id,  # from the session, never from the request
+        category_id=data.category_id,
+        title=data.title,
+        attributes=data.attributes,
+        availability_status=data.availability_status,
+        source="MANUAL",  # clients may only create manual items
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def update_item(
+    db: Session, owner_id: uuid.UUID, item_id: uuid.UUID, data: ItemPatch
+) -> WardrobeItem:
+    item = get_item(db, owner_id, item_id)
+    changes = data.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        if field in _NON_NULLABLE and value is None:
+            raise ApiError(422, "validation_error", f"{field} cannot be null.")
+    if "category_id" in changes:
+        _require_leaf_category(db, changes["category_id"])
+    for field, value in changes.items():
+        setattr(item, field, value)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+def delete_item(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID) -> None:
+    """Hard delete. Assets, embeddings and outfit links cascade in the DB.
+
+    TODO(Phase 3): when object storage exists, delete the stored files too.
+    """
+    item = get_item(db, owner_id, item_id)
+    db.delete(item)
+    db.commit()
+
+
+# --- listing with keyset pagination --------------------------------------
+
+
+def _encode_cursor(item: WardrobeItem) -> str:
+    raw = f"{item.created_at.isoformat()}|{item.id}"
+    return base64.urlsafe_b64encode(raw.encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        created, item_id = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+        return datetime.fromisoformat(created), uuid.UUID(item_id)
+    except Exception as exc:  # noqa: BLE001 - any malformed cursor is a client error
+        raise ApiError(422, "invalid_cursor", "Cursor is invalid.") from exc
+
+
+def list_items(
+    db: Session,
+    owner_id: uuid.UUID,
+    *,
+    limit: int,
+    cursor: str | None,
+    category_id: uuid.UUID | None,
+    availability_status: str | None,
+) -> tuple[list[WardrobeItem], str | None]:
+    limit = max(1, min(limit, MAX_PAGE_SIZE))
+    query = select(WardrobeItem).where(WardrobeItem.user_id == owner_id)
+    if category_id is not None:
+        query = query.where(WardrobeItem.category_id == category_id)
+    if availability_status is not None:
+        query = query.where(WardrobeItem.availability_status == availability_status)
+    if cursor:
+        created, last_id = _decode_cursor(cursor)
+        query = query.where(
+            or_(
+                WardrobeItem.created_at < created,
+                and_(WardrobeItem.created_at == created, WardrobeItem.id < last_id),
+            )
+        )
+    rows = list(
+        db.scalars(
+            query.order_by(WardrobeItem.created_at.desc(), WardrobeItem.id.desc()).limit(limit + 1)
+        )
+    )
+    next_cursor = _encode_cursor(rows[limit - 1]) if len(rows) > limit else None
+    return rows[:limit], next_cursor
+
+
+def list_categories(db: Session) -> list[tuple[Category, bool]]:
+    child = aliased(Category)
+    has_children = exists().where(child.parent_id == Category.id)
+    rows = db.execute(
+        select(Category, ~has_children).order_by(Category.taxonomy_version, Category.name)
+    ).all()
+    return [(category, is_leaf) for category, is_leaf in rows]

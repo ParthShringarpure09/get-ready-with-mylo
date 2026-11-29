@@ -260,6 +260,10 @@ def test_category_leaf_invariant_concurrency_garment_wins_race(test_db_engine: E
     cleanup.execute(text("DELETE FROM app.categories WHERE id = :id"), {"id": category.id})
     cleanup.commit()
     cleanup.close()
+    # Close the setup session too: reading expired attributes after its
+    # commit opened a new transaction that would otherwise stay open and
+    # block later migration tests (e.g. downgrade waiting on table locks).
+    setup.close()
 
     assert results["garment"] == "SUCCESS", results
     assert "referenced by a wardrobe item" in results["child"], results
@@ -515,6 +519,10 @@ def test_ownership_immutability_closes_concurrent_reassignment_race(
     )
     cleanup.commit()
     cleanup.close()
+    # Close the setup session too: reading expired attributes after its
+    # commit opened a new transaction that would otherwise stay open and
+    # block later migration tests (e.g. downgrade waiting on table locks).
+    setup.close()
 
     assert "FAILED" in results["reassign"], results
     assert "immutable" in results["reassign"], results

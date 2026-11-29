@@ -12,6 +12,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.14",
     "pydantic-settings>=2.6",
+    "argon2-cffi>=25.1.0",
+    "pydantic[email]>=2.14.4",
 ]
 
 [build-system]

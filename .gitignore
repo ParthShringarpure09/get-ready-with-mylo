@@ -43,3 +43,6 @@ out/
 
 # Local secrets and credentials
 /secrets/
+
+# Large local archives (never commit)
+experiments.zip

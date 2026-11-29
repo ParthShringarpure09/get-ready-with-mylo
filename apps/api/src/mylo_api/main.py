@@ -3,8 +3,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from mylo_api.auth.routes import router as auth_router
 from mylo_api.config import get_settings
+from mylo_api.core.errors import install_error_handlers
 from mylo_api.db.session import engine
+from mylo_api.wardrobe.routes import router as wardrobe_router
+
+API_PREFIX = "/api/v1"
 
 
 @asynccontextmanager
@@ -20,6 +25,10 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+install_error_handlers(app)
+app.include_router(auth_router, prefix=API_PREFIX)
+app.include_router(wardrobe_router, prefix=API_PREFIX)
 
 
 @app.get("/health")
