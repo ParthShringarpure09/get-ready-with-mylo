@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     # Local private directory for development. Never served directly:
     # images are only returned through authorised API routes.
     storage_dir: str = "var/storage"
+    # "local" (private directory, development) or "s3" (S3, Cloudflare R2 or MinIO).
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_bucket: str | None = None
+    s3_endpoint_url: str | None = None  # e.g. http://localhost:9000 for MinIO
+    s3_region: str = "eu-west-2"
+    s3_access_key_id: str | None = None  # falls back to the standard AWS_* variables
+    s3_secret_access_key: str | None = None
     upload_max_bytes: int = 15 * 1024 * 1024
     upload_max_pixels: int = 40_000_000
     uploads_per_user_per_day: int = 20

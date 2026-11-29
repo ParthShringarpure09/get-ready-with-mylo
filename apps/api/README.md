@@ -64,7 +64,10 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_OPENAI_IMAGE_MODEL` | `gpt-image-2` | Product-image reconstruction |
 | `MYLO_RECONSTRUCTION_ENABLED` | `true` | Generate images for confirmed garments |
 | `MYLO_RECONSTRUCTIONS_PER_USER_PER_DAY` | `30` | Cost guardrail |
-| `MYLO_STORAGE_DIR` | `var/storage` | Private photo storage (gitignored) |
+| `MYLO_STORAGE_BACKEND` | `local` | `local` or `s3` (S3, R2, MinIO) |
+| `MYLO_STORAGE_DIR` | `var/storage` | Private photo storage when local (gitignored) |
+| `MYLO_S3_BUCKET`, `MYLO_S3_ENDPOINT_URL`, `MYLO_S3_REGION` | | S3 settings (endpoint only for MinIO/R2) |
+| `MYLO_S3_ACCESS_KEY_ID`, `MYLO_S3_SECRET_ACCESS_KEY` | | Or the standard `AWS_*` variables |
 | `MYLO_UPLOADS_PER_USER_PER_DAY` | `20` | Cost guardrail |
 
 ## Database access
@@ -102,13 +105,22 @@ No product tables exist yet.
 uv run uvicorn mylo_api.main:app --reload
 ```
 
-Interactive API docs: http://localhost:8000/docs
+Interactive API docs: http://localhost:8000/docs. Log in with
+`POST /auth/login`, then click **Authorize** and paste the returned
+`csrf_token` into `X-CSRF-Token`; the session cookie is sent automatically.
+For plain-http local testing set `MYLO_COOKIE_SECURE=false` in `.env`.
 
 Background worker (photo analysis, product images, embeddings), in a second terminal:
 
 ```bash
 uv run python -m mylo_api.worker
 uv sync --extra ml   # optional, once: enables SigLIP image embeddings
+```
+
+Measure garment analysis on the golden set (`eval/golden/README.md`):
+
+```bash
+uv run python -m mylo_api.evaluation --dataset ../../eval/golden --repeats 3
 ```
 
 Sample data for development (two accounts, 25 garments each):
@@ -184,6 +196,11 @@ developer's local `.env`. It covers:
 - Phase 3c/4 (`test_search_and_seed.py`): embedding jobs, checksum skipping,
   retries, hybrid search ranking and filters, keyword fallback, search
   isolation, and the seed (repeatable, separate users, refuses production).
+
+- Garment-intelligence polish: white-balanced colour check (tested on a
+  synthetic warm cast), HEIC uploads, docs security schemes, evaluation
+  scoring (`test_evaluation.py`), and S3 storage incl. the whole photo
+  pipeline on a mocked bucket (`test_storage_s3.py`).
 
 API tests write to `mylo_test_db` only and delete the users they create.
 A session-scoped fixture migrates `mylo_test_db` to head before any test,

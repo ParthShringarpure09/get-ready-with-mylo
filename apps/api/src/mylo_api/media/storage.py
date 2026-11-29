@@ -1,8 +1,14 @@
 """Object storage boundary.
 
-The design doc leaves the provider open and asks for an abstraction. Only
-a private local-filesystem backend exists today, for development. An
-S3/MinIO backend implementing the same three methods comes with deployment.
+The design doc leaves the provider open and asks for an abstraction. Two
+backends implement the same three methods:
+
+- LocalFileStorage: a private directory, for development.
+- S3Storage: any S3-compatible store (AWS S3, Cloudflare R2, MinIO). The
+  bucket must be private; objects are written with server-side encryption
+  and never given public URLs. Images reach users only through authorised
+  API routes.
+
 Nothing outside this module touches files directly.
 """
 
@@ -55,9 +61,72 @@ class LocalFileStorage:
         self._path(key).unlink(missing_ok=True)
 
 
+class S3Storage:
+    def __init__(
+        self,
+        bucket: str,
+        *,
+        endpoint_url: str | None = None,
+        region: str | None = None,
+        access_key_id: str | None = None,
+        secret_access_key: str | None = None,
+        client=None,
+    ) -> None:
+        import boto3
+
+        self.bucket = bucket
+        self._client = client or boto3.client(
+            "s3",
+            endpoint_url=endpoint_url,
+            region_name=region,
+            aws_access_key_id=access_key_id,
+            aws_secret_access_key=secret_access_key,
+        )
+
+    @staticmethod
+    def _check(key: str) -> str:
+        if not _KEY_PATTERN.match(key) or ".." in key:
+            raise ValueError(f"invalid storage key: {key!r}")
+        return key
+
+    def put(self, key: str, data: bytes) -> None:
+        self._client.put_object(
+            Bucket=self.bucket,
+            Key=self._check(key),
+            Body=data,
+            ServerSideEncryption="AES256",
+            ContentType="image/png" if key.endswith(".png") else "image/jpeg",
+        )
+
+    def get(self, key: str) -> bytes:
+        from botocore.exceptions import ClientError
+
+        try:
+            obj = self._client.get_object(Bucket=self.bucket, Key=self._check(key))
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                raise FileNotFoundError(key) from exc
+            raise
+        return obj["Body"].read()
+
+    def delete(self, key: str) -> None:
+        self._client.delete_object(Bucket=self.bucket, Key=self._check(key))
+
+
 @lru_cache
 def get_storage() -> Storage:
-    return LocalFileStorage(get_settings().storage_dir)
+    settings = get_settings()
+    if settings.storage_backend == "s3":
+        if not settings.s3_bucket:
+            raise RuntimeError("MYLO_S3_BUCKET must be set when MYLO_STORAGE_BACKEND=s3.")
+        return S3Storage(
+            settings.s3_bucket,
+            endpoint_url=settings.s3_endpoint_url,
+            region=settings.s3_region,
+            access_key_id=settings.s3_access_key_id,
+            secret_access_key=settings.s3_secret_access_key,
+        )
+    return LocalFileStorage(settings.storage_dir)
 
 
 # FastAPI dependency; tests override `get_storage` to use a temp directory.

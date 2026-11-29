@@ -313,3 +313,22 @@ def test_needs_better_photo_rule(api, storage, run_worker, visibility, cut_off, 
     run_worker(FakeAnalyzer(analysis))
     [capture] = me.client.get(f"{API}/captures").json()
     assert capture["needs_better_photo"] is flagged
+
+
+def test_iphone_heic_photo_is_accepted_and_stored_as_jpeg(api, storage) -> None:
+    import io
+
+    from PIL import Image
+
+    exif = Image.Exif()
+    exif[0x8825] = {2: (55.0, 51.0, 0.0), 4: (4.0, 15.0, 0.0)}  # GPS block
+    img = Image.open(io.BytesIO(make_photo(seed=3, size=(300, 400))))
+    buf = io.BytesIO()
+    img.save(buf, format="HEIF", exif=exif.tobytes())
+    me = consenting(api)
+    r = upload(me, buf.getvalue(), "IMG_0001.HEIC", "image/heic")
+    assert r.status_code == 202, r.text
+    stored = me.client.get(f"{API}/uploads/{r.json()['upload_id']}/image").content
+    with Image.open(io.BytesIO(stored)) as out:
+        assert out.format == "JPEG" and out.size == (300, 400)
+        assert dict(out.getexif()) == {}

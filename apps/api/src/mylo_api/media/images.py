@@ -8,7 +8,15 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+try:  # iPhone photos are HEIC by default
+    import pillow_heif
+
+    pillow_heif.register_heif_opener()
+    _HEIF = {"HEIF"}
+except ImportError:  # pragma: no cover - dependency is declared; keep JPEG/PNG working regardless
+    _HEIF = set()
+
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP", *_HEIF}
 JPEG_QUALITY = 92
 
 
@@ -41,7 +49,7 @@ def normalise_upload(raw: bytes, *, max_bytes: int, max_pixels: int) -> Normalis
         with Image.open(io.BytesIO(raw)) as probe:
             fmt, (w, h) = probe.format, probe.size
             if fmt not in ALLOWED_FORMATS:
-                raise InvalidImage("Upload a JPEG, PNG or WebP photo.")
+                raise InvalidImage("Upload a JPEG, PNG, WebP or HEIC photo.")
             if w * h > max_pixels:
                 raise InvalidImage("The image has too many pixels.")
             probe.verify()  # structural check; the image must be reopened after

@@ -43,8 +43,10 @@ def test_confirm_queues_and_worker_renders_product_image(api, storage, run_worke
     rec = item(me, created["id"])["attributes"]["reconstruction"]
     assert rec["status"] == "COMPLETED" and rec["is_generated"] is True
     assert rec["model"] == "fake-image-model"
-    assert rec["fidelity"]["status"] == "pass" and rec["fidelity"]["delta_e"] < 2
-    assert rec["fidelity"]["reference"] == "observed_hex"
+    # The synthetic photo is almost all navy, the hardest case for a
+    # grey-world light estimate; real photos carry more neutral context.
+    assert rec["fidelity"]["status"] == "pass" and rec["fidelity"]["delta_e"] < 6
+    assert rec["fidelity"]["reference"] == "photo_pixels"
 
     img = me.client.get(
         f"{API}/wardrobe/items/{created['id']}/image", params={"variant": "generated"}
@@ -281,3 +283,49 @@ def test_openai_analyzer_request_shape() -> None:
     )
     with pytest.raises(AnalysisError, match="no parsable"):
         an.analyse(make_photo())
+
+
+def test_white_balance_removes_a_warm_colour_cast() -> None:
+    """A navy garment photographed under warm light: raw pixels look brownish
+    grey; after the light is estimated and removed, the garment is navy again."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+
+    true_navy = (30, 40, 80)
+    scene = Image.new("RGB", (400, 400), (235, 235, 235))  # neutral wall / bedding
+    scene.paste(true_navy, (100, 80, 300, 360))
+    scene.paste((120, 120, 120), (0, 300, 100, 400))  # something grey
+    lin = fidelity._to_linear(np.asarray(scene))
+    warm = fidelity._to_srgb255(lin * np.array([1.0, 0.82, 0.60])).astype("uint8")  # tungsten-ish
+    buf = io.BytesIO()
+    Image.fromarray(warm).save(buf, format="JPEG", quality=95)
+    photo = buf.getvalue()
+    crop_buf = io.BytesIO()
+    Image.fromarray(warm[80:360, 100:300]).save(crop_buf, format="JPEG", quality=95)
+    crop = crop_buf.getvalue()
+
+    target = fidelity.hex_to_lab("#1e2850")
+    raw, _ = fidelity.photo_garment_lab(crop, None)
+    balanced, _ = fidelity.photo_garment_lab(
+        crop, None, illuminant=fidelity.estimate_illuminant(photo)
+    )
+    assert fidelity.delta_e_2000(balanced, target) < fidelity.delta_e_2000(raw, target) / 2
+    assert fidelity.delta_e_2000(balanced, target) < 8
+
+
+def test_garment_cluster_is_chosen_by_hint_not_by_size() -> None:
+    """A tie crop mostly showing the navy jacket behind it: the hint picks the
+    tie's cluster even though the jacket has more pixels."""
+    import io
+
+    from PIL import Image
+
+    img = Image.new("RGB", (200, 400), (30, 36, 51))  # jacket fills most of the box
+    img.paste((232, 217, 196), (80, 0, 130, 400))  # the tie strip
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=95)
+    lab, share = fidelity.photo_garment_lab(buf.getvalue(), fidelity.hex_to_lab("#e0d0b8"))
+    assert fidelity.delta_e_2000(lab, fidelity.hex_to_lab("#e8d9c4")) < 3
+    assert share < 0.4

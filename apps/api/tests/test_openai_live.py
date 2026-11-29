@@ -80,7 +80,13 @@ def test_real_reconstruction_of_first_clear_garment() -> None:
     out = Path("var/live_reconstruction.png")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(outcome.image)
-    report = fidelity.colour_fidelity(outcome.image, reconstruction.reference_hex(ai, {}), crop)
+    report = fidelity.colour_fidelity(
+        outcome.image,
+        crop,
+        user_hex=None,
+        observed_hex=reconstruction.observed_hex(ai),
+        photo=original,
+    )
     print(f"\nRendered: {garment.name} [{garment.category}] -> {out.resolve()}")
     print(json.dumps({"model": outcome.model, "fidelity": report.as_dict()}, indent=2))
 

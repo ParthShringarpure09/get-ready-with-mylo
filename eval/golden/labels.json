@@ -1,0 +1,39 @@
+{
+  "version": "golden-v1-draft",
+  "photos": [
+    {
+      "file": "formalwear_test.jpeg",
+      "notes": "DRAFT labels written from the photo by Claude on 29 Nov 2026; Pa to verify. Colours are as a person sees them, not raw pixels (the photo has a warm cast).",
+      "garments": [
+        {
+          "name": "Navy pinstripe suit jacket",
+          "category": "Suit jackets and blazers",
+          "visibility": "mostly",
+          "colour_hex": "#232a3f",
+          "details": {"lapel": "notch", "pockets": "two flap pockets, one chest welt pocket", "buttons": "not_visible"}
+        },
+        {
+          "name": "Navy pinstripe waistcoat",
+          "category": "Waistcoats",
+          "visibility": "partial",
+          "colour_hex": "#232a3f",
+          "details": {"buttons": "one button visible"}
+        },
+        {
+          "name": "Champagne satin tie",
+          "category": "Ties",
+          "visibility": "mostly",
+          "colour_hex": "#e0d4ca",
+          "details": {"pattern": "solid"}
+        },
+        {
+          "name": "Grey check jacket in garment bag",
+          "category": "Suit jackets and blazers",
+          "visibility": "partial",
+          "colour_hex": "#9a9a9a",
+          "details": {"pattern": "grey, black and white check with red overcheck", "buttons": "not_visible", "lapel": "not_visible"}
+        }
+      ]
+    }
+  ]
+}

@@ -94,7 +94,11 @@ def run(
         with Image.open(io.BytesIO(outcome.image)) as img:  # must decode as an image
             width, height = img.size
         report = fidelity.colour_fidelity(
-            outcome.image, reconstruction.reference_hex(ai, user), crop
+            outcome.image,
+            crop,
+            user_hex=reconstruction.user_hex(user),
+            observed_hex=reconstruction.observed_hex(ai),
+            photo=photo,
         )
     except ReconstructionError as exc:
         _fail(db, job, item.id, str(exc))

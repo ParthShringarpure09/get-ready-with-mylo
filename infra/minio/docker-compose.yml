@@ -1,0 +1,47 @@
+# Optional local S3-compatible storage (MinIO) for testing MYLO_STORAGE_BACKEND=s3.
+#   printf mylo-minio > secrets/minio_root_user
+#   openssl rand -base64 24 > secrets/minio_root_password
+#   docker compose -f infra/minio/docker-compose.yml up -d
+# Console: http://localhost:9001  (credentials from secrets/minio_* files)
+name: mylo-minio
+
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_root_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+    secrets: [minio_root_user, minio_root_password]
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Creates the private bucket once. No anonymous access policy is set.
+  create-bucket:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    secrets: [minio_root_user, minio_root_password]
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://minio:9000 $$(cat /run/secrets/minio_root_user) $$(cat /run/secrets/minio_root_password)
+      && mc mb --ignore-existing local/mylo-media
+      && mc anonymous set none local/mylo-media"
+
+volumes:
+  minio_data:
+    name: mylo_minio_data
+
+secrets:
+  minio_root_user:
+    file: ../../secrets/minio_root_user
+  minio_root_password:
+    file: ../../secrets/minio_root_password

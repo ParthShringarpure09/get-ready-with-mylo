@@ -20,7 +20,13 @@ When a garment is confirmed, a `GARMENT_RECONSTRUCTION` job is queued, unless th
 1. Builds a prompt from **facts only**: user corrections first, then attributes the analysis marked `observed`. Inferred and unknown details are not given as facts, and the model is told to keep unseen areas plain rather than invent buttons, pockets or logos.
 2. Calls the OpenAI Image API (edit endpoint, `gpt-image-2` by default) with the original photo and the garment crop as references (`input_fidelity="high"` where supported).
 3. Stores the PNG as a `garment_assets` row with `asset_type = PROCESSED` and `model_version = "<model>|<prompt version>"`.
-4. Runs a **colour-fidelity check**: CIEDE2000 between the generated garment's dominant colour (white background removed) and the observed colour (the user's corrected hex first, then the analysis' observed hex, else the crop's median). Status is `pass` if ΔE00 ≤ 10, otherwise `review`. The threshold is provisional until calibrated on the golden set. This targets the first live run, where the navy jacket came back lighter and greyer.
+4. Runs a **colour-fidelity check** (CIEDE2000, ΔE00) between the generated garment's dominant colour (white studio background removed) and a reference colour. In order of trust:
+   - **`user_hex`**: a colour the owner set in their corrections.
+   - **`photo_pixels`**: the garment's colour measured from real pixels of the photo crop. First the room's light is estimated from the whole photo and removed (white balance, "shades of grey", p=6). Then the crop's pixels are grouped into 4 colour clusters, and the garment is the cluster nearest the analysis' colour reading. That reading only picks the cluster; the reference value is the cluster's real median pixel.
+
+   The analysis' own hex is never the reference, because it's also a model reading. It's reported alongside as `delta_e_vs_observed_hex`. Status is `pass` if ΔE00 ≤ 10, otherwise `review`. The threshold is provisional until it's calibrated on the golden set.
+
+   **Why (29 Nov 2026):** the first version compared against the analysis' hex and passed a live tie render that looked too peach (ΔE 4.4). That photo has a strong warm cast: the navy jacket's raw pixels are a warm grey (`#464040`). With white balance, the tie measures as a pale greige (`#e3e0dd`), and the same render scores ΔE 12, `review`, which matches what a person sees.
 5. Saves a summary on the item at `attributes.reconstruction` (`status`, `asset_id`, `model`, `prompt_version`, `is_generated: true`, `fidelity`).
 
 Generated images are always labelled: `GET /wardrobe/items/{id}/image?variant=generated` returns header `X-Mylo-Image-Kind: generated`. The default `variant=original` returns the crop of the real photo. `POST /wardrobe/items/{id}/reconstruct` regenerates (409 if already queued, 422 for items without a source photo, 429 over the daily limit). If generation fails 3 times, the item shows `reconstruction.status = FAILED` with the error.
@@ -40,7 +46,7 @@ Attributes and descriptions are never re-derived from the generated image: the o
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/uploads` | Multipart `file`. JPEG, PNG or WebP, checked by content. 15 MB / 40 MP limits. Needs `settings.ai_processing_consent = true` on the profile. 20 uploads per user per day. The same photo twice returns the existing job (`duplicate: true`). |
+| POST | `/uploads` | Multipart `file`. JPEG, PNG, WebP or HEIC (iPhone), checked by content. 15 MB / 40 MP limits. Needs `settings.ai_processing_consent = true` on the profile. 20 uploads per user per day. The same photo twice returns the existing job (`duplicate: true`). |
 | GET | `/uploads/{id}/image` | The stored original (metadata stripped) |
 | GET | `/jobs/{id}` | `status`, `attempts`, `last_error`, `capture_record_ids` |
 | GET | `/captures` | Filters: `review_status`, `upload_id` |
@@ -62,7 +68,7 @@ Another user's uploads, jobs, captures and images all return 404.
 ## Privacy
 
 - Photos are re-encoded on upload, which removes all EXIF data including GPS location. Orientation is applied first.
-- Storage is a private local directory (`MYLO_STORAGE_DIR`, default `apps/api/var/storage`, gitignored). Images are served only through authorised routes with `Cache-Control: private`.
+- Storage is either a private local directory (`MYLO_STORAGE_BACKEND=local`, the default; `MYLO_STORAGE_DIR`, default `apps/api/var/storage`, gitignored), or a private S3-compatible bucket (`MYLO_STORAGE_BACKEND=s3`: AWS S3, Cloudflare R2 or MinIO), written with server-side encryption and no public access. Either way, images are served only through authorised routes with `Cache-Control: private`. A local MinIO setup is in `infra/minio/`.
 - OpenAI is called with `store=False`. Users must opt in (`ai_processing_consent`) before any photo is sent. **Before real users:** review OpenAI's current API data-retention terms and decide on zero data retention (decision 8 in the Phase 1 proposal).
 
 ## Change-control record (design doc §15)
@@ -98,7 +104,8 @@ MYLO_RUN_LIVE_AI=1 MYLO_LIVE_PHOTO=../../openai-garment-intelligence/data/input/
 
 - Analysis was verified live on 29 Nov 2026 (`gpt-5.6-sol`, about 24 s, about 5.2k tokens). **Image reconstruction has not yet been verified live through this code.** Run the live test with `MYLO_RUN_LIVE_IMAGE=1`.
 - The fidelity check measures colour only, not pattern spacing, buttons or shape. Visual review is still needed.
+- Garment analysis varies between runs: on 29 Nov the waistcoat was found in one run and missing in the next. Measure it with the golden-set evaluation (`eval/golden/`, `python -m mylo_api.evaluation --repeats 3`), which reports recall, precision, category, visibility, colour ΔE, hidden-detail hallucinations and run-to-run stability.
 - Bounding boxes from a vision model are approximate, so crops can include neighbouring garments (e.g. a tie over a jacket). SAM 2 masks are a later option.
-- Storage is local-filesystem only. An S3/MinIO backend is needed before deployment.
+- The S3 backend is tested against a mocked S3 (moto), not yet against a real bucket. Try it with `infra/minio` before deploying.
+- White balance assumes the photo's colours average out to grey. A photo that is almost entirely one strong colour can be over-corrected.
 - The daily quota counts uploads, not cost. Token usage is recorded per job in `processing_jobs.result.usage` for cost tracking.
-- HEIC photos (the iPhone default) are not accepted yet. Users must export as JPEG, or we add `pillow-heif`.

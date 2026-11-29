@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import APIKeyCookie, APIKeyHeader
 from sqlalchemy.orm import Session
 
 from mylo_api.auth import service
@@ -24,6 +25,20 @@ UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 DbSession = Annotated[Session, Depends(get_db)]
 
+# Declared as security schemes only so the interactive docs (/docs) show an
+# "Authorize" button. Validation is done in get_auth below, not by these.
+_session_cookie_scheme = APIKeyCookie(
+    name="mylo_session",
+    auto_error=False,
+    description="Set automatically by POST /auth/login in the same browser.",
+)
+_csrf_header_scheme = APIKeyHeader(
+    name="X-CSRF-Token",
+    auto_error=False,
+    description="Paste `csrf_token` from the POST /auth/login response. "
+    "Needed for POST, PATCH and DELETE.",
+)
+
 
 @dataclass(frozen=True)
 class AuthContext:
@@ -31,7 +46,12 @@ class AuthContext:
     session: UserSession
 
 
-def get_auth(request: Request, db: DbSession) -> AuthContext:
+def get_auth(
+    request: Request,
+    db: DbSession,
+    _cookie: Annotated[str | None, Depends(_session_cookie_scheme)] = None,
+    _csrf: Annotated[str | None, Depends(_csrf_header_scheme)] = None,
+) -> AuthContext:
     settings = get_settings()
     token = request.cookies.get(settings.session_cookie_name)
     resolved = service.resolve_session(db, token) if token else None

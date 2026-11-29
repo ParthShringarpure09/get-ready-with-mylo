@@ -70,6 +70,16 @@ def effective_value(field: str, ai: dict[str, Any], user: dict[str, Any]) -> Any
     return None
 
 
+def user_hex(user: dict[str, Any]) -> str | None:
+    u = user.get("primary_colour")
+    return u.get("hex") if isinstance(u, dict) and u.get("hex") else None
+
+
+def observed_hex(ai: dict[str, Any]) -> str | None:
+    a = ai.get("primary_colour") or {}
+    return a.get("hex") if a.get("basis") == "observed" else None
+
+
 def reference_hex(ai: dict[str, Any], user: dict[str, Any]) -> str | None:
     u = user.get("primary_colour")
     if isinstance(u, dict) and u.get("hex"):

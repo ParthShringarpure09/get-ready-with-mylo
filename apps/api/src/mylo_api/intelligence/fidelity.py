@@ -126,32 +126,160 @@ def garment_lab(image_bytes: bytes, *, drop_background: bool) -> tuple[float, fl
     return float(med[0]), float(med[1]), float(med[2])
 
 
+def lab_to_hex(lab: tuple[float, float, float]) -> str:
+    L, a, b = lab
+    fy = (L + 16) / 116
+    fx, fz = fy + a / 500, fy - b / 200
+    d = 6 / 29
+
+    def finv(t: float) -> float:
+        return t**3 if t > d else 3 * d * d * (t - 4 / 29)
+
+    xyz = np.array([finv(fx) * 0.95047, finv(fy) * 1.0, finv(fz) * 1.08883])
+    m = np.array(
+        [
+            [3.2404542, -1.5371385, -0.4985314],
+            [-0.9692660, 1.8760108, 0.0415560],
+            [0.0556434, -0.2040259, 1.0572252],
+        ]
+    )
+    rgb = m @ xyz
+    rgb = np.where(
+        rgb <= 0.0031308, 12.92 * rgb, 1.055 * np.power(np.clip(rgb, 0, None), 1 / 2.4) - 0.055
+    )
+    r, g, bl = (int(round(min(max(v, 0.0), 1.0) * 255)) for v in rgb)
+    return f"#{r:02x}{g:02x}{bl:02x}"
+
+
+WHITE_BALANCE = "shades-of-grey p=6"
+
+
+def _to_linear(rgb255: np.ndarray) -> np.ndarray:
+    c = rgb255.astype(np.float64) / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _to_srgb255(lin: np.ndarray) -> np.ndarray:
+    lin = np.clip(lin, 0.0, 1.0)
+    c = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * lin ** (1 / 2.4) - 0.055)
+    return np.clip(c * 255.0, 0, 255)
+
+
+def estimate_illuminant(photo: bytes, p: int = 6) -> np.ndarray:
+    """Colour of the room's light, from the whole photo ("shades of grey",
+    Finlayson & Trezzi 2004). Phone photos under indoor light carry a strong
+    warm cast: in the first live photo a navy jacket's raw pixels were a warm
+    grey (#464040). People see through the cast; raw pixels don't.
+    Returns per-channel gains in linear RGB, normalised to mean 1."""
+    with Image.open(io.BytesIO(photo)) as img:
+        small = img.convert("RGB")
+        small.thumbnail((256, 256))
+        lin = _to_linear(np.asarray(small)).reshape(-1, 3)
+    ill = (lin**p).mean(axis=0) ** (1 / p)
+    return ill / ill.mean()
+
+
+def photo_garment_lab(
+    crop: bytes,
+    hint: tuple[float, float, float] | None,
+    k: int = 4,
+    illuminant: np.ndarray | None = None,
+) -> tuple[tuple[float, float, float], float]:
+    """The garment's colour measured from real pixels of the photo crop.
+
+    A bounding-box crop also contains neighbours (a tie crop includes the
+    jacket behind it), so pixels are grouped into `k` colour clusters
+    (k-means in Lab). The cluster nearest the analysis' colour `hint` is the
+    garment; without a hint, the largest cluster. The hint only *chooses* a
+    cluster; the reported colour is the cluster's median real pixel.
+    Returns (Lab, share of crop pixels in that cluster).
+    """
+    with Image.open(io.BytesIO(crop)) as img:
+        small = img.convert("RGB")
+        small.thumbnail((96, 96))
+        rgb = np.asarray(small)
+    if illuminant is not None:  # neutralise the room's light first
+        rgb = _to_srgb255(_to_linear(rgb) / illuminant)
+    pixels = _srgb_to_lab(rgb).reshape(-1, 3)
+    rng = np.random.default_rng(0)  # deterministic: same crop, same answer
+    k = min(k, len(pixels))
+    centres = pixels[rng.choice(len(pixels), size=k, replace=False)]
+    for _ in range(25):
+        dist = np.linalg.norm(pixels[:, None, :] - centres[None, :, :], axis=2)
+        labels = dist.argmin(axis=1)
+        new = np.array(
+            [
+                pixels[labels == j].mean(axis=0) if (labels == j).any() else centres[j]
+                for j in range(k)
+            ]
+        )
+        if np.allclose(new, centres):
+            break
+        centres = new
+    counts = np.bincount(labels, minlength=k)
+    if hint is not None:
+        chosen = min(
+            (j for j in range(k) if counts[j]),
+            key=lambda j: delta_e_2000(tuple(centres[j]), hint),
+        )
+    else:
+        chosen = int(counts.argmax())
+    med = np.median(pixels[labels == chosen], axis=0)
+    return (float(med[0]), float(med[1]), float(med[2])), float(counts[chosen] / len(pixels))
+
+
 @dataclass(frozen=True)
 class FidelityReport:
-    reference: str  # what the generated colour was compared with
-    reference_hex: str | None
+    reference: str  # "user_hex" | "photo_pixels"
+    reference_hex: str  # the colour the generated image was judged against
     delta_e: float
     lightness_shift: float  # generated L* minus reference L*; > 0 means lighter
     status: str  # "pass" | "review"
     threshold: float = PASS_DELTA_E
+    reference_share: float | None = None  # photo_pixels: share of crop in the garment cluster
+    white_balance: str | None = None  # photo_pixels: correction applied before measuring
+    # For transparency: distance to the analysis' own colour reading.
+    observed_hex: str | None = None
+    delta_e_vs_observed_hex: float | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-def colour_fidelity(generated: bytes, reference_hex: str | None, crop: bytes) -> FidelityReport:
-    """Compare against the colour observed in the photo (user correction first,
-    then the analysis' observed hex), falling back to the crop's median."""
+def colour_fidelity(
+    generated: bytes,
+    crop: bytes,
+    *,
+    user_hex: str | None,
+    observed_hex: str | None,
+    photo: bytes | None = None,
+) -> FidelityReport:
+    """Judge the generated colour against, in order of trust:
+    1. a colour the owner set (`user_hex`), else
+    2. real pixels from the photo crop (`photo_pixels`), white-balanced with
+       the light estimated from the whole `photo` when it is given.
+
+    The analysis' hex is never the reference (it is itself a model reading;
+    on the first live run it was noticeably off), but it is reported too.
+    """
     gen = garment_lab(generated, drop_background=True)
-    if reference_hex:
-        ref, label = hex_to_lab(reference_hex), "observed_hex"
+    hint = hex_to_lab(observed_hex) if observed_hex else None
+    share = None
+    if user_hex:
+        ref, label = hex_to_lab(user_hex), "user_hex"
     else:
-        ref, label = garment_lab(crop, drop_background=False), "crop_median"
+        illuminant = estimate_illuminant(photo) if photo is not None else None
+        ref, share = photo_garment_lab(crop, hint, illuminant=illuminant)
+        label = "photo_pixels"
     de = delta_e_2000(ref, gen)
     return FidelityReport(
         reference=label,
-        reference_hex=reference_hex,
+        reference_hex=user_hex or lab_to_hex(ref),
         delta_e=round(de, 2),
         lightness_shift=round(gen[0] - ref[0], 2),
         status="pass" if de <= PASS_DELTA_E else "review",
+        reference_share=round(share, 3) if share is not None else None,
+        white_balance=WHITE_BALANCE if (label == "photo_pixels" and photo is not None) else None,
+        observed_hex=observed_hex,
+        delta_e_vs_observed_hex=round(delta_e_2000(hint, gen), 2) if hint else None,
     )

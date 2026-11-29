@@ -49,3 +49,8 @@ experiments.zip
 
 # Local private media storage (user photos)
 apps/api/var/
+
+# Golden-set photos are personal; labels and README are committed
+eval/golden/*
+!eval/golden/labels.json
+!eval/golden/README.md
