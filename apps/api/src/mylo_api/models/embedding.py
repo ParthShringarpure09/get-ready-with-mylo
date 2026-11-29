@@ -1,22 +1,17 @@
-"""`embeddings` — INCOMPLETE SCAFFOLD. Vector column intentionally omitted.
+"""`embeddings` — garment-level vectors for multimodal retrieval.
 
-See `docs/architecture/database-design.md` §3.7 and §11.
+See `docs/architecture/database-design.md` §3.7 and §11, and the Phase 3c
+change record in `docs/architecture/search.md`.
 
-The embedding model and vector dimension have not been approved (CLIP and
-SigLIP are candidates, not decisions). Per design §14, this entity may be
-represented in the codebase "only if it can be done without guessing the
-unresolved vector dimension or model strategy" — so this module defines
-every approved metadata field and the stated uniqueness constraint, and
-deliberately does **not** define:
+Approved 29 Nov 2026 (Phase 1 decisions 4 and 5):
+- IMAGE: SigLIP 2 base (`google/siglip2-base-patch16-224`), 768 dimensions.
+- TEXT: OpenAI `text-embedding-3-small`, 1536 dimensions.
 
-- the `embedding` vector column itself,
-- any vector dimension,
-- any vector similarity index,
-- any embedding model selection.
-
-Those require a separate, explicitly-approved follow-up migration once the
-model and dimension are decided. Do not add the `pgvector` Python package or
-a `Vector(...)` column to this file until that decision lands.
+One untyped `app.vector` column holds both; `dimensions` records the size
+and a CHECK ties it to the stored vector. No ANN index: every search is
+within one user's wardrobe (tens to hundreds of rows), where an exact scan
+after the owner filter is both faster and fully accurate. Revisit if
+wardrobes grow to many thousands of items.
 """
 
 from __future__ import annotations
@@ -24,18 +19,19 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from mylo_api.db.base import Base
 from mylo_api.db.mixins import CreatedAtMixin, UUIDPrimaryKeyMixin
+from mylo_api.db.types import AppVector
 
 if TYPE_CHECKING:
     from mylo_api.models.wardrobe import WardrobeItem
 
 
 class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
-    """Garment-level embedding metadata — INCOMPLETE, see module docstring.
+    """One vector per (garment, modality, model, model version).
 
     `modality` has a CHECK constraint restricting it to `IMAGE`/`TEXT` —
     confirmed by you as the two approved initial modalities, overriding my
@@ -54,6 +50,10 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             name="embedding_identity",
         ),
         CheckConstraint("modality IN ('IMAGE', 'TEXT')", name="modality_valid"),
+        CheckConstraint(
+            "dimensions > 0 AND app.vector_dims(embedding) = dimensions",
+            name="dimensions_match",
+        ),
     )
 
     wardrobe_item_id: Mapped[uuid.UUID] = mapped_column(
@@ -62,5 +62,10 @@ class Embedding(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     modality: Mapped[str] = mapped_column(String(20), nullable=False)
     model_name: Mapped[str] = mapped_column(String(100), nullable=False)
     model_version: Mapped[str] = mapped_column(String(100), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(AppVector(), nullable=False)
+    dimensions: Mapped[int] = mapped_column(Integer, nullable=False)
+    # SHA-256 of the exact text or image bytes embedded; lets the worker skip
+    # re-embedding when nothing changed.
+    source_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
 
     wardrobe_item: Mapped[WardrobeItem] = relationship(back_populates="embeddings")

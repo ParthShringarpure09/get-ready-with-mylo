@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from mylo_api.intelligence.analyzer import GarmentAnalyzer
+from mylo_api.intelligence.embeddings import ImageEmbedder, TextEmbedder
 from mylo_api.intelligence.reconstruction import GarmentImageGenerator
 
 
@@ -14,3 +15,5 @@ from mylo_api.intelligence.reconstruction import GarmentImageGenerator
 class Providers:
     analyzer: GarmentAnalyzer
     generator: GarmentImageGenerator
+    text_embedder: TextEmbedder
+    image_embedder: ImageEmbedder | None = None  # optional ML stack

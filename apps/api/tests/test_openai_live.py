@@ -5,7 +5,8 @@
     uv run pytest tests/test_openai_live.py -s
 
 Add MYLO_RUN_LIVE_IMAGE=1 to also generate one product image (saved to
-var/live_reconstruction.png, gitignored).
+var/live_reconstruction.png, gitignored), and MYLO_RUN_LIVE_ML=1 (after
+`uv sync --extra ml`) to run SigLIP 2 image embeddings locally.
 """
 
 from __future__ import annotations
@@ -82,3 +83,33 @@ def test_real_reconstruction_of_first_clear_garment() -> None:
     report = fidelity.colour_fidelity(outcome.image, reconstruction.reference_hex(ai, {}), crop)
     print(f"\nRendered: {garment.name} [{garment.category}] -> {out.resolve()}")
     print(json.dumps({"model": outcome.model, "fidelity": report.as_dict()}, indent=2))
+
+
+def test_real_text_embedding() -> None:
+    """Cheap: two short texts. Related garments should be closer than unrelated."""
+    from mylo_api.intelligence.embeddings import OpenAITextEmbedder
+
+    embedder = OpenAITextEmbedder(get_settings().openai_api_key)
+    a, b, c = embedder.embed_texts(
+        [
+            "navy pinstripe suit jacket for a wedding",
+            "dark blue formal blazer",
+            "grey cotton gym hoodie",
+        ]
+    )
+    cos = lambda x, y: sum(p * q for p, q in zip(x, y, strict=True))  # noqa: E731 (unit vectors)
+    print(f"\nsuit~blazer={cos(a, b):.3f}  suit~hoodie={cos(a, c):.3f}  dims={len(a)}")
+    assert len(a) == 1536 and cos(a, b) > cos(a, c)
+
+
+@pytest.mark.skipif(
+    os.environ.get("MYLO_RUN_LIVE_ML") != "1",
+    reason="set MYLO_RUN_LIVE_ML=1 (needs `uv sync --extra ml`; downloads SigLIP 2 once)",
+)
+def test_real_siglip_image_embedding() -> None:
+    from mylo_api.intelligence.embeddings import SiglipImageEmbedder
+
+    photo = Path(os.environ["MYLO_LIVE_PHOTO"]).expanduser().read_bytes()
+    vec = SiglipImageEmbedder().embed_image(photo)
+    print(f"\nSigLIP 2 vector: {len(vec)} dims, norm={sum(v * v for v in vec) ** 0.5:.3f}")
+    assert len(vec) == 768

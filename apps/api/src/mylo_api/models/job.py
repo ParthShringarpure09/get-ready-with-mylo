@@ -37,7 +37,7 @@ from mylo_api.db.base import Base
 from mylo_api.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 JOB_STATUSES = ("PENDING", "QUEUED", "PROCESSING", "COMPLETED", "FAILED")
-JOB_KINDS = ("GARMENT_PHOTO_ANALYSIS", "GARMENT_RECONSTRUCTION")
+JOB_KINDS = ("GARMENT_PHOTO_ANALYSIS", "GARMENT_RECONSTRUCTION", "GARMENT_EMBEDDING")
 
 
 class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -59,7 +59,8 @@ class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    upload_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
+    # NULL for jobs about garments typed in by hand (no source photo).
+    upload_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     kind: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

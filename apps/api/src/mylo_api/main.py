@@ -8,6 +8,7 @@ from mylo_api.captures.routes import router as capture_router
 from mylo_api.config import get_settings
 from mylo_api.core.errors import install_error_handlers
 from mylo_api.db.session import engine
+from mylo_api.search.routes import router as search_router
 from mylo_api.wardrobe.routes import router as wardrobe_router
 
 API_PREFIX = "/api/v1"
@@ -31,6 +32,7 @@ install_error_handlers(app)
 app.include_router(auth_router, prefix=API_PREFIX)
 app.include_router(wardrobe_router, prefix=API_PREFIX)
 app.include_router(capture_router, prefix=API_PREFIX)
+app.include_router(search_router, prefix=API_PREFIX)
 
 
 @app.get("/health")

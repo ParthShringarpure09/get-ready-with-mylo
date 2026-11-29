@@ -25,6 +25,8 @@ apps/api/
 │   ├── intelligence/      OpenAI garment analyzer + structured output schema
 │   ├── jobs/              Postgres job queue + garment-photo job handler
 │   ├── captures/          uploads, jobs, capture review (confirm/reject)
+│   ├── search/            hybrid wardrobe search (filters + BM25 + vectors)
+│   ├── seed.py            idempotent dev sample wardrobes (seed_data.py)
 │   ├── worker.py          background worker entry point
 │   ├── models/            SQLAlchemy models (20 product entities + user_sessions)
 │   └── db/
@@ -102,10 +104,17 @@ uv run uvicorn mylo_api.main:app --reload
 
 Interactive API docs: http://localhost:8000/docs
 
-Background worker (needed for photo analysis), in a second terminal:
+Background worker (photo analysis, product images, embeddings), in a second terminal:
 
 ```bash
 uv run python -m mylo_api.worker
+uv sync --extra ml   # optional, once: enables SigLIP image embeddings
+```
+
+Sample data for development (two accounts, 25 garments each):
+
+```bash
+MYLO_SEED_PASSWORD='a long dev password' uv run python -m mylo_api.seed
 ```
 
 ## API (v1)
@@ -130,6 +139,7 @@ All routes are under `/api/v1`. Errors always look like
 | GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
 | GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |
 | POST | `/captures/{id}/confirm`, `/captures/{id}/reject` | session + CSRF | Confirm adds the garment to the wardrobe |
+| POST | `/search` | session + CSRF | Hybrid search in your own wardrobe (see `docs/architecture/search.md`) |
 
 **CSRF:** every POST/PATCH/DELETE from a signed-in client must send the
 `mylo_csrf` cookie's value in an `X-CSRF-Token` header.
@@ -170,6 +180,10 @@ developer's local `.env`. It covers:
   facts-only prompts, colour-fidelity scoring (CIEDE2000 against published
   reference values), retries, regeneration rules, idempotent retries, and
   privacy between users; both OpenAI clients are tested with stubbed SDKs.
+
+- Phase 3c/4 (`test_search_and_seed.py`): embedding jobs, checksum skipping,
+  retries, hybrid search ranking and filters, keyword fallback, search
+  isolation, and the seed (repeatable, separate users, refuses production).
 
 API tests write to `mylo_test_db` only and delete the users they create.
 A session-scoped fixture migrates `mylo_test_db` to head before any test,

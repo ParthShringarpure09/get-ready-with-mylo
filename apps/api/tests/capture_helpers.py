@@ -12,6 +12,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from mylo_api.intelligence.analyzer import AnalysisError, AnalysisOutcome
+from mylo_api.intelligence.embeddings import EmbedderInfo, EmbeddingError, l2_normalise
 from mylo_api.intelligence.providers import Providers
 from mylo_api.intelligence.reconstruction import GenerationOutcome, ReconstructionError
 from mylo_api.intelligence.schemas import GarmentAnalysis
@@ -124,6 +125,52 @@ class FakeGenerator:
         return GenerationOutcome(image=out.getvalue(), model="fake-image-model", prompt=prompt)
 
 
+class FakeTextEmbedder:
+    """Hashed bag-of-words: cosine similarity tracks word overlap, so ranking
+    tests are meaningful without calling OpenAI."""
+
+    info = EmbedderInfo("fake-text-embedder", "v1", 64)
+
+    def __init__(self, fail: bool = False) -> None:
+        self.fail, self.calls = fail, 0
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        import hashlib
+        import re
+
+        self.calls += 1
+        if self.fail:
+            raise EmbeddingError("OpenAI embedding request failed: APIConnectionError")
+        out = []
+        for t in texts:
+            v = [0.0] * 64
+            for w in re.findall(r"[a-z0-9]+", t.lower()):
+                v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 64] += 1.0
+            out.append(l2_normalise(v))
+        return out
+
+
+class FakeImageEmbedder:
+    """Mean colour + coarse colour histogram: similar colours -> similar vectors."""
+
+    info = EmbedderInfo("fake-image-embedder", "v1", 30)
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def embed_image(self, image: bytes) -> list[float]:
+        self.calls += 1
+        with Image.open(io.BytesIO(image)) as img:
+            small = img.convert("RGB").resize((32, 32))
+        raw = small.tobytes()
+        px = [tuple(raw[i : i + 3]) for i in range(0, len(raw), 3)]
+        hist = [0.0] * 27
+        for r, g, b in px:
+            hist[(r // 86) * 9 + (g // 86) * 3 + b // 86] += 1
+        mean = [sum(c[i] for c in px) / len(px) / 255 for i in range(3)]
+        return l2_normalise(hist + [m * len(px) for m in mean])
+
+
 def make_photo(seed: int = 0, size=(600, 800), fmt="JPEG", exif: bytes | None = None) -> bytes:
     img = Image.new("RGB", size, (30, 36, 51))
     for i in range(0, size[0], 20):  # pinstripes; seed shifts them so checksums differ
@@ -149,8 +196,15 @@ def storage(tmp_path) -> Iterator[LocalFileStorage]:
 def run_worker(test_db_engine: Engine, storage):
     """Call to process queued jobs synchronously, as the worker would."""
 
-    def _run(analyzer=None, max_jobs: int = 10, generator=None) -> int:
-        providers = Providers(analyzer or FakeAnalyzer(), generator or FakeGenerator())
+    def _run(
+        analyzer=None, max_jobs: int = 10, generator=None, text_embedder=None, image_embedder=None
+    ) -> int:
+        providers = Providers(
+            analyzer or FakeAnalyzer(),
+            generator or FakeGenerator(),
+            text_embedder or FakeTextEmbedder(),
+            image_embedder or FakeImageEmbedder(),
+        )
         processed = 0
         for _ in range(max_jobs):
             with Session(bind=test_db_engine, expire_on_commit=False) as db:

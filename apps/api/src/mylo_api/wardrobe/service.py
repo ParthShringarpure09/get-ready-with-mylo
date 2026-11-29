@@ -15,6 +15,7 @@ from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from mylo_api.core.errors import ApiError, not_found
+from mylo_api.jobs.garment_embedding import request_embedding
 from mylo_api.media.storage import Storage
 from mylo_api.models.asset import GarmentAsset
 from mylo_api.models.category import Category
@@ -60,6 +61,8 @@ def create_item(db: Session, owner_id: uuid.UUID, data: ItemCreate) -> WardrobeI
         source="MANUAL",  # clients may only create manual items
     )
     db.add(item)
+    db.flush()
+    request_embedding(db, user_id=owner_id, item_id=item.id)
     db.commit()
     db.refresh(item)
     return item
@@ -77,6 +80,8 @@ def update_item(
         require_leaf_category(db, changes["category_id"])
     for field, value in changes.items():
         setattr(item, field, value)
+    if changes.keys() & {"title", "category_id", "attributes"}:
+        request_embedding(db, user_id=owner_id, item_id=item.id)
     db.commit()
     db.refresh(item)
     return item

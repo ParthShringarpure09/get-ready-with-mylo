@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from mylo_api.config import get_settings
 from mylo_api.core.errors import ApiError, not_found
 from mylo_api.jobs import queue
+from mylo_api.jobs.garment_embedding import request_embedding
 from mylo_api.jobs.garment_photo import SOURCE_TYPE
 from mylo_api.media import images
 from mylo_api.media.storage import Storage, upload_key
@@ -250,12 +251,18 @@ def confirm_capture(
             _set_reconstruction(item, {"status": "NOT_QUEUED", "reason": "daily_limit"})
         else:
             _enqueue_reconstruction(db, user_id, item)
+    request_embedding(db, user_id=user_id, item_id=item.id, upload_id=upload_id_of(item))
     db.commit()
     db.refresh(item)
     return item
 
 
 # --- reconstruction ----------------------------------------------------------
+
+
+def upload_id_of(item: WardrobeItem) -> uuid.UUID | None:
+    raw = ((item.attributes or {}).get("provenance") or {}).get("upload_id")
+    return uuid.UUID(raw) if raw else None
 
 
 def _set_reconstruction(item: WardrobeItem, value: dict[str, Any]) -> None:

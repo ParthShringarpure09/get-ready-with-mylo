@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from mylo_api.intelligence import fidelity, reconstruction
 from mylo_api.intelligence.reconstruction import GarmentImageGenerator, ReconstructionError
 from mylo_api.jobs import queue
+from mylo_api.jobs.garment_embedding import request_embedding
 from mylo_api.media.storage import Storage, generated_key
 from mylo_api.models.asset import GarmentAsset
 from mylo_api.models.category import Category
@@ -129,6 +130,7 @@ def run(
             "fidelity": report.as_dict(),
         }
         item.attributes = {**attrs, "reconstruction": summary}
+        request_embedding(db, user_id=job.user_id, item_id=item.id, upload_id=job.upload_id)
         queue.mark_completed(db, job, summary)
         db.commit()
     except Exception as exc:  # noqa: BLE001
