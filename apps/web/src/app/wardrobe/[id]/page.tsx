@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { API, api, ApiError, AVAILABILITY, Availability, Category, Item, json } from "@/lib/api";
 import { Attributes } from "@/components/Attributes";
-import { itemColour } from "@/components/ItemImage";
+import { basicArt, itemColour } from "@/components/ItemImage";
+import { GarmentArt } from "@/components/GarmentArt";
 
 const SOURCE: Record<Item["source"], string> = {
   MANUAL: "Added by hand",
@@ -108,7 +109,8 @@ export default function ItemPage() {
               />
             ) : (
               <div style={{ aspectRatio: "3 / 4", display: "grid", placeItems: "center" }}>
-                {colour ? <span className="swatch" style={{ background: colour, width: 120, height: 120 }} /> : <span className="muted">No photo</span>}
+                {basicArt(item) ? <GarmentArt kind={basicArt(item)!.kind} hex={basicArt(item)!.hex} className="garment-art big" />
+                  : colour ? <span className="swatch" style={{ background: colour, width: 120, height: 120 }} /> : <span className="muted">No photo</span>}
               </div>
             )}
           </div>
@@ -152,7 +154,7 @@ export default function ItemPage() {
                    style={{ fontSize: "1.5rem", fontWeight: 700, flex: 1 }} />
             {title !== item.title && <button type="submit">Save</button>}
           </form>
-          <p className="muted" style={{ margin: 0 }}>{category}{category ? ", " : ""}{SOURCE[item.source].toLowerCase()}</p>
+          <p className="muted" style={{ margin: 0 }}>{category}{category ? ", " : ""}{(item.attributes?.basic_key ? "Added from basics" : SOURCE[item.source]).toLowerCase()}</p>
 
           {message && <p className="notice ok" role="status">{message}</p>}
           {error && <p className="notice error" role="alert">{error}</p>}

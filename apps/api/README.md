@@ -169,6 +169,8 @@ All routes are under `/api/v1`. Errors always look like
 | GET / PATCH / DELETE | `/wardrobe/items/{id}` | session (+ CSRF for writes) | Another user's item returns 404 |
 | GET | `/wardrobe/items/{id}/image` | session | `?variant=original` (photo crop, default) or `generated` (AI product image) |
 | POST | `/wardrobe/items/{id}/reconstruct` | session + CSRF | Regenerate the clean product image |
+| GET | `/wardrobe/basics` | session | Basic wardrobe: everyday garments (T-shirts, jeans…) with colours, each marked `owned` |
+| POST | `/wardrobe/basics` | session + CSRF | `{picks: [{key, colour}]}` (1–60): adds ticked basics as manual items; ones already owned are skipped |
 | POST | `/uploads` | session + CSRF | Photo upload, returns `job_id` (see `docs/architecture/garment-capture.md`) |
 | GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
 | GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |

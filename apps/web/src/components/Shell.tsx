@@ -6,11 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { useSession } from "./Session";
 import { api, Capture } from "@/lib/api";
 import { clearMyloSession, MyloAvatar, MyloGreeting, MyloPanel, MyloProvider, useFirstName, useMylo } from "./Assistant";
-import { Camera, Hanger, Plus, Review, Settings, SignOut, Sparkle, User } from "./Icons";
+import { Camera, Hanger, Plus, Review, Settings, SignOut, Sparkle, Tee, User } from "./Icons";
 import { UploadProvider, useUpload } from "./Uploads";
 
 const NAV = [
   { href: "/wardrobe", label: "Wardrobe", icon: Hanger },
+  { href: "/basics", label: "Basic wardrobe", icon: Tee },
   { href: "/upload", label: "Add photo", icon: Camera },
   { href: "/review", label: "Review", icon: Review },
 ];

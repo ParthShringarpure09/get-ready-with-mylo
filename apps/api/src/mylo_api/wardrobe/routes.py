@@ -10,9 +10,12 @@ from fastapi import APIRouter, Query, Response, status
 from mylo_api.auth.deps import Auth, DbSession
 from mylo_api.core.errors import not_found
 from mylo_api.media.storage import StorageDep
-from mylo_api.wardrobe import service
+from mylo_api.wardrobe import basics, service
 from mylo_api.wardrobe.schemas import (
     Availability,
+    BasicOut,
+    BasicsAdd,
+    BasicsAdded,
     CategoryOut,
     ItemCreate,
     ItemOut,
@@ -46,6 +49,19 @@ def list_items(
 @router.post("/wardrobe/items", response_model=ItemOut, status_code=status.HTTP_201_CREATED)
 def create_item(body: ItemCreate, auth: Auth, db: DbSession) -> Any:
     return service.create_item(db, auth.user.id, body)
+
+
+@router.get("/wardrobe/basics", response_model=list[BasicOut])
+def list_basics(auth: Auth, db: DbSession) -> Any:
+    """Everyday basics to tick instead of photographing, with what you already own."""
+    return basics.catalogue(db, auth.user.id)
+
+
+@router.post("/wardrobe/basics", response_model=BasicsAdded, status_code=status.HTTP_201_CREATED)
+def add_basics(body: BasicsAdd, auth: Auth, db: DbSession) -> Any:
+    """Add the ticked basics to the wardrobe. Ones you already own are skipped."""
+    created, skipped = basics.add(db, auth.user.id, [(p.key, p.colour) for p in body.picks])
+    return BasicsAdded(added=[ItemOut.model_validate(i) for i in created], skipped=skipped)
 
 
 @router.get("/wardrobe/items/{item_id}", response_model=ItemOut)

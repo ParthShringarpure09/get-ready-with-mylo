@@ -79,3 +79,41 @@ class CategoryOut(BaseModel):
     name: str
     taxonomy_version: str
     is_leaf: bool
+
+
+# --- Basic wardrobe (tick everyday garments instead of photographing them) ---
+
+
+class BasicColourOut(BaseModel):
+    key: str
+    name: str
+    hex: str
+    owned: bool
+
+
+class BasicOut(BaseModel):
+    key: str
+    name: str
+    group: str
+    category_id: uuid.UUID
+    category: str
+    kind: str
+    colours: list[BasicColourOut]
+
+
+class BasicPick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(max_length=40)
+    colour: str = Field(max_length=40)
+
+
+class BasicsAdd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    picks: list[BasicPick] = Field(min_length=1, max_length=60)
+
+
+class BasicsAdded(BaseModel):
+    added: list[ItemOut]
+    skipped: int

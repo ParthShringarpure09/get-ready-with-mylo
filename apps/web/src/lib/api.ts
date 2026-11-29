@@ -137,3 +137,15 @@ export function groupCategories(all: Category[]) {
     leaves: all.filter((c) => c.parent_id === p.id && c.is_leaf),
   }));
 }
+
+// Basic wardrobe: everyday garments to tick instead of photographing.
+export interface BasicColour { key: string; name: string; hex: string; owned: boolean }
+export interface Basic {
+  key: string;
+  name: string;
+  group: string;
+  category_id: string;
+  category: string;
+  kind: string;
+  colours: BasicColour[];
+}

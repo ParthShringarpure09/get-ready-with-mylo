@@ -2,6 +2,7 @@
 
 import { API, Item } from "@/lib/api";
 import { Hanger } from "./Icons";
+import { GarmentArt } from "./GarmentArt";
 
 /** Best available picture for a garment: the clean generated image if its
  *  colour check passed, else the crop of the real photo, else a colour swatch. */
@@ -41,7 +42,16 @@ export function SwatchField({ hex }: { hex?: string }) {
   return <div className="swatch-field" style={{ background: tint, color: ink }}><Hanger strokeWidth={1.3} /></div>;
 }
 
+/** Basics (ticked, not photographed) are drawn: their kind and colour. */
+export function basicArt(item: Item): { kind: string; hex: string } | null {
+  const kind = item.attributes?.basic_kind;
+  const hex = itemColour(item);
+  return typeof kind === "string" && hex ? { kind, hex } : null;
+}
+
 export function ItemThumb({ item }: { item: Item }) {
+  const art = basicArt(item);
+  if (art) return <GarmentArt kind={art.kind} hex={art.hex} />;
   const { src, generated } = itemImage(item);
   if (src) {
     return (

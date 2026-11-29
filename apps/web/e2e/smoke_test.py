@@ -44,7 +44,7 @@ with sync_playwright() as p:
     expect(page.get_by_text("Uploaded")).to_be_visible()
     # Leave while it runs: the analysis carries on and the progress is still there on return.
     page.get_by_role("link", name="Wardrobe", exact=True).click()
-    expect(page.get_by_role("heading", name="Wardrobe")).to_be_visible()
+    expect(page.get_by_role("heading", name="Wardrobe", exact=True)).to_be_visible()
     page.get_by_role("link", name="Add photo").first.click()
     expect(page.get_by_text("Found 3 garments")).to_be_visible(timeout=30000)
     page.screenshot(path=str(SHOTS / "3-upload-done.png"), full_page=True)
@@ -87,6 +87,15 @@ with sync_playwright() as p:
     m.goto(f"{BASE}/wardrobe")
     m.wait_for_timeout(1000)
     m.screenshot(path=str(SHOTS / "9-mobile.png"), full_page=True)
+
+    # basic wardrobe: tick a few everyday pieces, no photos
+    page.get_by_role("link", name="Basic wardrobe").click()
+    page.get_by_role("group", name="Crew-neck T-shirt colours").get_by_role("button", name="White").click()
+    page.get_by_role("group", name="Straight-leg jeans colours").get_by_role("button", name="Mid blue").click()
+    page.get_by_role("button", name="Add 2 to wardrobe").click()
+    expect(page.get_by_text("Added 2 basics to your wardrobe.")).to_be_visible()
+    expect(page.locator(".tile:not(.add)")).to_have_count(4)
+    page.screenshot(path=str(SHOTS / "12-basics-added.png"))
 
     # account: export, then delete (also cleans up the test user)
     page.locator(".me-btn").click()

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError, Category, Item, json } from "@/lib/api";
 import { useSession } from "./Session";
-import { itemColour, itemImage } from "./ItemImage";
+import { basicArt, itemColour, itemImage } from "./ItemImage";
+import { GarmentArt } from "./GarmentArt";
 import { ArrowUp, Close, Sparkle } from "./Icons";
 
 /* ---------- open/close, shared by the sidebar, tabs and ⌘K ---------- */
@@ -64,11 +65,13 @@ const STATUS: Record<Item["availability_status"], [string, string]> = {
 
 function GarmentRow({ item, category, onOpen }: { item: Item; category?: string; onOpen: () => void }) {
   const { src } = itemImage(item);
+  const art = basicArt(item);
   const [label, tone] = STATUS[item.availability_status];
   return (
     <Link href={`/wardrobe/${item.id}`} className="my-row" onClick={onOpen}>
       <span className="my-thumb">
-        {src ? <img src={src} alt="" loading="lazy" />
+        {art ? <GarmentArt kind={art.kind} hex={art.hex} />
+          : src ? <img src={src} alt="" loading="lazy" />
           : <span className="swatch" style={{ background: itemColour(item) ?? "#e5e5ea", width: 22, height: 22 }} />}
       </span>
       <span className="my-row-text"><b>{item.title}</b>{category && <span>{category}</span>}</span>

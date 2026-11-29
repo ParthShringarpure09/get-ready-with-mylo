@@ -6,7 +6,7 @@ import {
   api, ApiError, AVAILABILITY, Availability, Category, groupCategories, Item, json,
 } from "@/lib/api";
 import { FAMILY_HEX, itemImage, ItemThumb } from "@/components/ItemImage";
-import { Camera, Plus, Sparkle } from "@/components/Icons";
+import { Camera, Plus, Sparkle, Tee } from "@/components/Icons";
 
 interface Page { items: Item[]; next_cursor: string | null }
 
@@ -135,6 +135,7 @@ export default function WardrobePage() {
         <span className="spacer" />
         <div className="row" style={{ gap: 8 }}>
           <AddByHand categories={categories} onAdded={(i) => setItems((all) => [i, ...(all ?? [])])} />
+          <Link href="/basics" className="button secondary"><Tee size={16} />Add basics</Link>
           <Link href="/upload" className="button"><Camera size={16} />Add photo</Link>
         </div>
       </div>
@@ -177,8 +178,11 @@ export default function WardrobePage() {
       {items?.length === 0 && (
         <div className="panel" style={{ textAlign: "center", padding: "48px 24px" }}>
           <h2 style={{ margin: "0 0 6px" }}>Your wardrobe is empty</h2>
-          <p className="muted">Photograph a few garments and Mylo will catalogue each one for you.</p>
-          <Link href="/upload" className="button"><Camera size={16} />Add a photo</Link>
+          <p className="muted">Start with the basics: tick the everyday pieces you own. Or photograph a garment and Mylo catalogues it.</p>
+          <div className="row" style={{ justifyContent: "center" }}>
+            <Link href="/basics" className="button"><Tee size={16} />Add basics</Link>
+            <Link href="/upload" className="button secondary"><Camera size={16} />Add a photo</Link>
+          </div>
         </div>
       )}
 
@@ -199,7 +203,7 @@ export default function WardrobePage() {
                 <ItemThumb item={item} />
               </div>
               <div className="tile-body">
-                <h3>{item.title}</h3>
+                <h3>{item.title.replace(/-/g, "\u2011")}</h3>
                 <span className="muted">{byId[item.category_id]?.name ?? ""}</span>
               </div>
             </Link>
