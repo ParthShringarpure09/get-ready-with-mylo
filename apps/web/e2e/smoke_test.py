@@ -59,7 +59,7 @@ with sync_playwright() as p:
 
     time.sleep(4)  # let the worker generate images + embeddings
     page.get_by_role("link", name="Wardrobe", exact=True).click()
-    expect(page.locator(".tile")).to_have_count(2)
+    expect(page.locator(".tile:not(.add)")).to_have_count(2)
     page.wait_for_timeout(800)
     page.screenshot(path=str(SHOTS / "5-wardrobe.png"), full_page=True)
 
@@ -88,8 +88,21 @@ with sync_playwright() as p:
     m.screenshot(path=str(SHOTS / "9-mobile.png"), full_page=True)
 
     # account: export, then delete (also cleans up the test user)
-    page.get_by_role("link", name=email).click()
+    page.locator(".me-btn").click()
+    page.get_by_role("menuitem", name="Account and data").click()
     page.wait_for_url("**/account")
+    page.get_by_label("Name").fill("Pa")
+    page.get_by_role("button", name="Save name").click()
+    expect(page.get_by_text("Name saved.")).to_be_visible()
+
+    # Mylo panel opens with the saved name (⌘K / Ctrl+K)
+    page.keyboard.press("Control+k")
+    expect(page.locator(".my-panel")).to_be_visible()
+    expect(page.locator(".my-hello")).to_contain_text("Hi Pa")
+    page.wait_for_timeout(400)
+    page.screenshot(path=str(SHOTS / "11-mylo.png"))
+    page.keyboard.press("Escape")
+    expect(page.locator(".my-panel")).to_have_count(0)
     page.screenshot(path=str(SHOTS / "10-account.png"), full_page=True)
     with page.expect_download() as download:
         page.get_by_role("link", name="Download my data").click()

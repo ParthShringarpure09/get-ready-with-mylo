@@ -1,80 +1,120 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { api, ApiError, Item, json } from "@/lib/api";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { api, ApiError, Category, Item, json } from "@/lib/api";
+import { useSession } from "./Session";
 import { itemColour, itemImage } from "./ItemImage";
+import { ArrowUp, Close, Sparkle } from "./Icons";
 
-interface Msg {
-  role: "user" | "assistant";
-  content: string;
-  garments?: Item[];
-  error?: boolean;
+/* ---------- open/close, shared by the sidebar, tabs and ⌘K ---------- */
+
+const MyloContext = createContext<{ open: boolean; setOpen: (o: boolean) => void }>({
+  open: false,
+  setOpen: () => {},
+});
+export const useMylo = () => useContext(MyloContext);
+
+export function MyloProvider({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen((o) => !o);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  return <MyloContext.Provider value={{ open, setOpen }}>{children}</MyloContext.Provider>;
 }
 
-interface ChatOut { reply: string; garments: Item[]; model: string }
-
-const SUGGESTIONS = [
-  "Do I have a black T-shirt?",
-  "How many jumpers do I have?",
-  "What's in the laundry?",
-  "Show me my shoes",
-];
-const HISTORY = 12; // messages sent with each question; nothing is stored on the server
-
-function ChatIcon() {
+export function MyloAvatar({ size = 32, thin = false }: { size?: number; thin?: boolean }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" />
-      <path d="M8 9h8M8 12h5" />
-    </svg>
+    <span className={thin ? "ring thin" : "ring"}>
+      <span className="avatar" style={{ width: size, height: size }}>
+        <img src="/mylo/mylo-bust.webp" alt="" />
+      </span>
+    </span>
   );
 }
 
-function GarmentCard({ item }: { item: Item }) {
+/** First name for greetings: the one saved in Account, else none. */
+export function useFirstName(): string | null {
+  const { me } = useSession();
+  const name = me?.profile?.settings?.display_name;
+  return typeof name === "string" && name.trim() ? name.trim().split(/\s+/)[0] : null;
+}
+
+/* ---------- the chat ---------- */
+
+interface Msg { role: "user" | "assistant"; content: string; garments?: Item[]; error?: boolean }
+interface ChatOut { reply: string; garments: Item[]; model: string }
+
+const SUGGESTIONS = ["Do I have a black T-shirt?", "What's in the laundry?", "How many jumpers do I have?"];
+const HISTORY = 12; // messages sent with each question; nothing is stored on the server
+
+const STATUS: Record<Item["availability_status"], [string, string]> = {
+  AVAILABLE: ["Clean", "ok"],
+  IN_LAUNDRY: ["Laundry", "warn"],
+  STORED_AWAY: ["Stored", "grey"],
+  RETIRED: ["Retired", "grey"],
+};
+
+function GarmentRow({ item, category, onOpen }: { item: Item; category?: string; onOpen: () => void }) {
   const { src } = itemImage(item);
-  const colour = itemColour(item);
+  const [label, tone] = STATUS[item.availability_status];
   return (
-    <Link href={`/wardrobe/${item.id}`} className="ast-card">
-      <span className="ast-thumb">
+    <Link href={`/wardrobe/${item.id}`} className="my-row" onClick={onOpen}>
+      <span className="my-thumb">
         {src ? <img src={src} alt="" loading="lazy" />
-          : <span className="swatch" style={{ background: colour ?? "#eee", width: 28, height: 28 }} />}
+          : <span className="swatch" style={{ background: itemColour(item) ?? "#e5e5ea", width: 22, height: 22 }} />}
       </span>
-      <span className="ast-card-title">{item.title}</span>
-      {item.availability_status !== "AVAILABLE" && (
-        <span className="ast-card-flag">{item.availability_status === "IN_LAUNDRY" ? "In the laundry"
-          : item.availability_status === "STORED_AWAY" ? "Stored away" : "Retired"}</span>
-      )}
+      <span className="my-row-text"><b>{item.title}</b>{category && <span>{category}</span>}</span>
+      <span className={`pill ${tone}`}>{label}</span>
     </Link>
   );
 }
 
-export function Assistant() {
-  const [open, setOpen] = useState(false);
+function Hello({ name }: { name: string | null }) {
+  return (
+    <div className="my-hello">
+      <b>Hi {name ?? "there"} <span aria-hidden="true">👋</span></b>
+      <p>I&apos;m Mylo. Ask me anything about what&apos;s in your wardrobe.</p>
+      <img src="/mylo/mylo-sm.webp" alt="" />
+    </div>
+  );
+}
+
+export function MyloPanel() {
+  const { open, setOpen } = useMylo();
+  const name = useFirstName();
   const [messages, setMessages] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [categories, setCategories] = useState<Record<string, string>>({});
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const launcher = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (!open) return;
+    input.current?.focus();
+    if (!Object.keys(categories).length) {
+      api<Category[]>("/categories")
+        .then((cs) => setCategories(Object.fromEntries(cs.map((c) => [c.id, c.name]))))
+        .catch(() => {});
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, setOpen, categories]);
+
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
   }, [messages, busy]);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); launcher.current?.focus(); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
 
-  async function send(text: string) {
+  const send = useCallback(async (text: string) => {
     const question = text.trim();
     if (!question || busy) return;
     const next: Msg[] = [...messages.filter((m) => !m.error), { role: "user", content: question }];
@@ -94,13 +134,13 @@ export function Assistant() {
       });
       setMessages([...next, { role: "assistant", content: out.reply, garments: out.garments }]);
     } catch (e) {
-      const msg = e instanceof ApiError && e.status !== 500 ? e.message : "Couldn't reach Mylo. Try again.";
+      const msg = e instanceof ApiError && e.status !== 500 ? e.message : "I couldn't reach the server. Try again.";
       setMessages([...next, { role: "assistant", content: msg, error: true }]);
     } finally {
       setBusy(false);
       input.current?.focus();
     }
-  }
+  }, [busy, messages]);
 
   const retry = () => {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
@@ -109,77 +149,112 @@ export function Assistant() {
     send(lastUser.content);
   };
 
+  if (!open) return null;
+  const last = messages[messages.length - 1];
+
   return (
     <>
-      {!open && (
-        <button ref={launcher} className="ast-launcher" onClick={() => setOpen(true)} aria-label="Ask Mylo about your wardrobe">
-          <ChatIcon /> <span>Ask Mylo</span>
-        </button>
-      )}
-      {open && (
-        <section className="ast-panel" role="dialog" aria-label="Mylo wardrobe assistant">
-          <header className="ast-head">
-            <div>
-              <strong>Ask Mylo</strong>
-              <span className="muted small">About what&apos;s in your wardrobe</span>
+      <div className="my-scrim" onClick={() => setOpen(false)} aria-hidden="true" />
+      <section className="my-panel" role="dialog" aria-label="Mylo, your wardrobe assistant">
+        <div className="my-grab" aria-hidden="true" />
+        <header className="my-head">
+          <MyloAvatar size={34} />
+          <div className="my-who"><b>Mylo</b><small>Wardrobe assistant</small></div>
+          <span className="spacer" />
+          {messages.length > 0 && (
+            <button className="link-button small" onClick={() => setMessages([])} disabled={busy}>New chat</button>
+          )}
+          <button className="my-close" onClick={() => setOpen(false)} aria-label="Close Mylo"><Close size={18} /></button>
+        </header>
+
+        <div className="my-thread" ref={list} aria-live="polite">
+          <Hello name={name} />
+          {messages.length === 0 && (
+            <div className="my-sugg">
+              {SUGGESTIONS.map((s) => <button key={s} className="my-chip" onClick={() => send(s)}>{s}</button>)}
             </div>
-            <span className="spacer" />
-            {messages.length > 0 && (
-              <button className="link-button small" onClick={() => setMessages([])} disabled={busy}>New chat</button>
-            )}
-            <button className="ast-close" onClick={() => { setOpen(false); launcher.current?.focus(); }} aria-label="Close">×</button>
-          </header>
-          <div className="ast-tape" aria-hidden="true" />
-
-          <div className="ast-list" ref={list} aria-live="polite">
-            {messages.length === 0 && (
-              <div className="ast-intro">
-                <p>Hi! I can find things in your wardrobe and tell you what you have.</p>
-                <div className="ast-suggest">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} className="ast-chip" onClick={() => send(s)}>{s}</button>
-                  ))}
+          )}
+          {messages.map((m, i) =>
+            m.role === "user" ? (
+              <div key={i} className="my-user">{m.content}</div>
+            ) : (
+              <div key={i} className={m.error ? "my-reply error" : "my-reply"}>
+                <MyloAvatar size={24} thin />
+                <div className="my-reply-body">
+                  <p>{m.content}</p>
+                  {m.error && i === messages.length - 1 && <button className="link-button small" onClick={retry}>Try again</button>}
+                  {m.garments && m.garments.length > 0 && (
+                    <div className="my-rows">
+                      {m.garments.map((g) => (
+                        <GarmentRow key={g.id} item={g} category={categories[g.category_id]}
+                                    onOpen={() => window.matchMedia("(max-width: 820px)").matches && setOpen(false)} />
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <p className="muted small">Outfit ideas are coming soon.</p>
               </div>
-            )}
-            {messages.map((m, i) => (
-              <div key={i} className={`ast-msg ${m.role}${m.error ? " error" : ""}`}>
-                <p>{m.content}</p>
-                {m.error && i === messages.length - 1 && (
-                  <button className="link-button small" onClick={retry}>Try again</button>
-                )}
-                {m.garments && m.garments.length > 0 && (
-                  <div className="ast-cards">
-                    {m.garments.map((g) => <GarmentCard key={g.id} item={g} />)}
-                  </div>
-                )}
-              </div>
-            ))}
-            {busy && (
-              <div className="ast-msg assistant" aria-label="Mylo is looking">
-                <span className="ast-dots"><i /><i /><i /></span>
-              </div>
-            )}
-          </div>
+            ),
+          )}
+          {busy && (
+            <div className="my-thinking"><Sparkle size={15} /><span>Looking through your rails&hellip;</span></div>
+          )}
+          {!busy && last?.role === "assistant" && !last.error && (
+            <div className="my-sugg follow">
+              {["What's in the laundry?", "Any black ones?", "Show my knitwear"].map((s) => (
+                <button key={s} className="my-chip" onClick={() => send(s)}>{s}</button>
+              ))}
+            </div>
+          )}
+        </div>
 
-          <form className="ast-form" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
+        <form className="my-composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
+          <div className="my-ask">
+            <Sparkle size={17} className="my-spark" />
             <textarea
-              ref={input}
-              rows={1}
-              value={draft}
-              maxLength={2000}
-              placeholder="Ask about your clothes…"
-              aria-label="Message"
+              ref={input} rows={1} value={draft} maxLength={2000} placeholder="Ask about your clothes…" aria-label="Message to Mylo"
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); }
-              }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); } }}
             />
-            <button type="submit" disabled={busy || !draft.trim()} aria-label="Send">Send</button>
-          </form>
-        </section>
-      )}
+            <button type="submit" className="my-send" disabled={busy || !draft.trim()} aria-label="Send"><ArrowUp size={17} /></button>
+          </div>
+          <small>Mylo answers from your wardrobe only. Outfit ideas are coming soon.</small>
+        </form>
+      </section>
     </>
+  );
+}
+
+/* ---------- once-per-visit hello ---------- */
+
+export function MyloGreeting() {
+  const { open, setOpen } = useMylo();
+  const name = useFirstName();
+  const [show, setShow] = useState(false);
+
+  useEffect(() => {
+    let seen = false;
+    try { seen = sessionStorage.getItem("mylo-greeted") === "1"; } catch { /* private mode */ }
+    if (seen) return;
+    const t1 = setTimeout(() => {
+      setShow(true);
+      try { sessionStorage.setItem("mylo-greeted", "1"); } catch { /* ignore */ }
+    }, 1200);
+    const t2 = setTimeout(() => setShow(false), 12000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, []);
+
+  if (!show || open) return null;
+  return (
+    <div className="my-greet" role="status">
+      <div className="my-greet-inner">
+        <img className="my-greet-fig" src="/mylo/mylo-sm.webp" alt="" />
+        <div className="my-greet-text">
+          <b>Hi {name ?? "there"} <span aria-hidden="true">👋</span></b>
+          <span>Need something? Just ask.</span>
+        </div>
+        <button className="my-greet-go" onClick={() => { setShow(false); setOpen(true); }}>Ask Mylo</button>
+        <button className="my-greet-x" onClick={() => setShow(false)} aria-label="Dismiss"><Close size={14} /></button>
+      </div>
+    </div>
   );
 }

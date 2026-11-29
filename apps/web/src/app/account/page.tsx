@@ -1,8 +1,48 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, API, ApiError, json } from "@/lib/api";
 import { useSession } from "@/components/Session";
+import { useToast } from "@/components/Toast";
+
+function YourName() {
+  const { me, refresh } = useSession();
+  const toast = useToast();
+  const saved = (me?.profile?.settings?.display_name as string | undefined) ?? "";
+  const [name, setName] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setName(saved), [saved]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const settings = { ...(me?.profile?.settings ?? {}), display_name: name.trim() || undefined };
+      await api("/me/profile", { method: "PATCH", body: json({ settings }) });
+      await refresh();
+      toast("Name saved.");
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Couldn't save your name.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel stack">
+      <h2 style={{ margin: 0 }}>Your name</h2>
+      <p style={{ margin: 0 }} className="muted">Mylo uses it to say hello.</p>
+      <form className="row" onSubmit={save} style={{ alignItems: "flex-end" }}>
+        <div style={{ flex: "1 1 220px" }}>
+          <label htmlFor="display-name">Name</label>
+          <input id="display-name" type="text" maxLength={60} autoComplete="given-name"
+                 value={name} onChange={(e) => setName(e.target.value)} placeholder="Pa" />
+        </div>
+        <button type="submit" disabled={busy || name.trim() === saved.trim()}>Save name</button>
+      </form>
+    </section>
+  );
+}
 
 export default function AccountPage() {
   const { me } = useSession();
@@ -29,6 +69,8 @@ export default function AccountPage() {
     <div className="stack" style={{ maxWidth: 560 }}>
       <h1>Account</h1>
       <p className="muted" style={{ margin: 0 }}>Signed in as {me?.user.email}</p>
+
+      <YourName />
 
       <section className="panel stack">
         <h2 style={{ margin: 0 }}>Download your data</h2>

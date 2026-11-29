@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from mylo_api.models.wardrobe import AVAILABILITY_STATUSES
 
@@ -56,6 +56,14 @@ class ItemOut(BaseModel):
     source: str
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def colour_families(self) -> list[str]:
+        """Colour families ("black", "olive"...), same rules as the assistant's."""
+        from mylo_api.assistant.colours import garment_colour
+
+        return garment_colour(self.attributes or {})["families"]
 
 
 class ItemPage(BaseModel):

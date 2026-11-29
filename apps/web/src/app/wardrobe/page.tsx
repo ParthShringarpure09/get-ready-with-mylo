@@ -5,9 +5,23 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   api, ApiError, AVAILABILITY, Availability, Category, groupCategories, Item, json,
 } from "@/lib/api";
-import { ItemThumb } from "@/components/ItemImage";
+import { FAMILY_HEX, itemImage, ItemThumb } from "@/components/ItemImage";
+import { Camera, Plus, Sparkle } from "@/components/Icons";
 
 interface Page { items: Item[]; next_cursor: string | null }
+
+async function loadAll(): Promise<Item[]> {
+  const all: Item[] = [];
+  let cursor: string | null = null;
+  do {
+    const q = new URLSearchParams({ limit: "100" });
+    if (cursor) q.set("cursor", cursor);
+    const page: Page = await api<Page>(`/wardrobe/items?${q}`);
+    all.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return all;
+}
 
 function AddByHand({ categories, onAdded }: { categories: Category[]; onAdded: (i: Item) => void }) {
   const [open, setOpen] = useState(false);
@@ -31,14 +45,14 @@ function AddByHand({ categories, onAdded }: { categories: Category[]; onAdded: (
     }
   }
 
-  if (!open) return <button className="secondary" onClick={() => setOpen(true)}>Add by hand</button>;
+  if (!open) return <button className="secondary" onClick={() => setOpen(true)}><Plus size={16} />Add by hand</button>;
   return (
-    <form className="panel" onSubmit={add} style={{ width: "100%" }}>
-      <div className="row">
+    <form className="panel" onSubmit={add} style={{ width: "100%", marginTop: 4 }}>
+      <div className="row" style={{ alignItems: "flex-end" }}>
         <div style={{ flex: "2 1 220px" }}>
           <label htmlFor="new-title">Name</label>
           <input id="new-title" type="text" required value={title} onChange={(e) => setTitle(e.target.value)}
-                 placeholder="e.g. White linen shirt" />
+                 placeholder="White linen shirt" autoFocus />
         </div>
         <div style={{ flex: "1 1 180px" }}>
           <label htmlFor="new-cat">Category</label>
@@ -52,101 +66,150 @@ function AddByHand({ categories, onAdded }: { categories: Category[]; onAdded: (
           </select>
         </div>
         <div style={{ flex: "1 1 140px" }}>
-          <label htmlFor="new-colour">Colour</label>
-          <input id="new-colour" type="text" value={colour} onChange={(e) => setColour(e.target.value)} placeholder="optional" />
+          <label htmlFor="new-colour">Colour <span className="muted" style={{ fontWeight: 400 }}>(optional)</span></label>
+          <input id="new-colour" type="text" value={colour} onChange={(e) => setColour(e.target.value)} placeholder="White" />
         </div>
-      </div>
-      {error && <p className="notice error" role="alert">{error}</p>}
-      <div className="row" style={{ marginTop: 12 }}>
         <button type="submit">Add garment</button>
         <button type="button" className="secondary" onClick={() => setOpen(false)}>Cancel</button>
       </div>
+      {error && <p className="notice error" role="alert" style={{ margin: "12px 0 0" }}>{error}</p>}
     </form>
   );
 }
 
+const SHORT: Partial<Record<Availability, string>> = { IN_LAUNDRY: "In the laundry", STORED_AWAY: "Stored away", RETIRED: "Retired" };
+
 export default function WardrobePage() {
   const [items, setItems] = useState<Item[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [group, setGroup] = useState("");
+  const [colour, setColour] = useState("");
   const [availability, setAvailability] = useState<Availability | "">("");
-  const [categoryId, setCategoryId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (after?: string) => {
-    const q = new URLSearchParams({ limit: "60" });
-    if (availability) q.set("availability_status", availability);
-    if (categoryId) q.set("category_id", categoryId);
-    if (after) q.set("cursor", after);
+  const load = useCallback(async () => {
+    setError(null);
     try {
-      const page = await api<Page>(`/wardrobe/items?${q}`);
-      setItems((prev) => (after && prev ? [...prev, ...page.items] : page.items));
-      setCursor(page.next_cursor);
+      setItems(await loadAll());
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't load your wardrobe.");
     }
-  }, [availability, categoryId]);
-
+  }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api<Category[]>("/categories").then(setCategories).catch(() => {}); }, []);
 
-  const names = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c.name])), [categories]);
+  const byId = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
+  const parentOf = useCallback((leafId: string) => byId[leafId]?.parent_id ?? leafId, [byId]);
+
+  const groups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const it of items ?? []) counts.set(parentOf(it.category_id), (counts.get(parentOf(it.category_id)) ?? 0) + 1);
+    return categories.filter((c) => !c.parent_id && counts.has(c.id)).map((c) => ({ ...c, n: counts.get(c.id)! }));
+  }, [items, categories, parentOf]);
+
+  const colours = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const it of items ?? []) for (const f of it.colour_families ?? []) counts.set(f, (counts.get(f) ?? 0) + 1);
+    return [...counts.entries()].filter(([f]) => FAMILY_HEX[f]).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([f]) => f);
+  }, [items]);
+
+  const shown = useMemo(() => (items ?? []).filter((it) =>
+    (!group || parentOf(it.category_id) === group)
+    && (!colour || it.colour_families?.includes(colour))
+    && (!availability || it.availability_status === availability)), [items, group, colour, availability, parentOf]);
+
+  const total = items?.length ?? 0;
+  const away = (items ?? []).filter((i) => i.availability_status === "IN_LAUNDRY").length;
 
   return (
     <>
-      <div className="row" style={{ alignItems: "flex-end" }}>
+      <title>Wardrobe · Mylo</title>
+      <div className="head">
         <div>
           <h1>Wardrobe</h1>
-          <p className="lede" style={{ marginBottom: 0 }}>
-            {items ? `${items.length}${cursor ? "+" : ""} garments` : "Loading…"}
-          </p>
+          <div className="sub">
+            {items === null ? "Loading…" : `${total} ${total === 1 ? "garment" : "garments"}`}
+            {away > 0 && `, ${away} in the laundry`}
+          </div>
         </div>
         <span className="spacer" />
-        <Link href="/upload" className="button">Add photo</Link>
+        <div className="row" style={{ gap: 8 }}>
+          <AddByHand categories={categories} onAdded={(i) => setItems((all) => [i, ...(all ?? [])])} />
+          <Link href="/upload" className="button"><Camera size={16} />Add photo</Link>
+        </div>
       </div>
 
-      <div className="row" style={{ margin: "20px 0" }}>
-        <select aria-label="Filter by category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ width: "auto" }}>
-          <option value="">All categories</option>
-          {groupCategories(categories).map(({ parent, leaves }) => (
-            <optgroup key={parent.id} label={parent.name}>
-              {leaves.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </optgroup>
-          ))}
-        </select>
-        <select aria-label="Filter by availability" value={availability} onChange={(e) => setAvailability(e.target.value as Availability | "")} style={{ width: "auto" }}>
-          <option value="">Any availability</option>
-          {Object.entries(AVAILABILITY).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-        <AddByHand categories={categories} onAdded={(i) => setItems((all) => [i, ...(all ?? [])])} />
-      </div>
-
-      {error && <p className="notice error" role="alert">{error}</p>}
-      {items?.length === 0 && (
-        <div className="panel">
-          <p style={{ margin: 0 }}>
-            {availability || categoryId ? "No garments match these filters." : <>Your wardrobe is empty. <Link href="/upload">Add a photo</Link> of some clothes to start.</>}
-          </p>
+      {total > 0 && (
+        <div className="row" style={{ marginBottom: 18, gap: 8 }}>
+          <div className="chips" role="group" aria-label="Filter by category">
+            <button className="chip" aria-pressed={group === ""} onClick={() => setGroup("")}>All <span className="c">{total}</span></button>
+            {groups.map((g) => (
+              <button key={g.id} className="chip" aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? "" : g.id)}>
+                {g.name} <span className="c">{g.n}</span>
+              </button>
+            ))}
+          </div>
+          {colours.length > 1 && (
+            <div className="colour-dots" role="group" aria-label="Filter by colour">
+              {colours.map((f) => (
+                <button key={f} aria-pressed={colour === f} aria-label={f} title={f}
+                        style={{ background: FAMILY_HEX[f] }} onClick={() => setColour(colour === f ? "" : f)} />
+              ))}
+            </div>
+          )}
+          <span className="spacer" />
+          <select aria-label="Filter by availability" value={availability} style={{ width: "auto", height: 32 }}
+                  onChange={(e) => setAvailability(e.target.value as Availability | "")}>
+            <option value="">Any availability</option>
+            {Object.entries(AVAILABILITY).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
         </div>
       )}
 
-      <div className="grid">
-        {items?.map((item) => (
-          <Link key={item.id} href={`/wardrobe/${item.id}`} className="tile">
-            <div className="tile-img"><ItemThumb item={item} /></div>
-            <div className="tile-body">
-              <h3>{item.title}</h3>
-              <span className="muted small">
-                {names[item.category_id] ?? ""}
-                {item.availability_status !== "AVAILABLE" ? `, ${AVAILABILITY[item.availability_status].toLowerCase()}` : ""}
-              </span>
-            </div>
-          </Link>
-        ))}
-      </div>
-      {cursor && (
-        <div className="row" style={{ marginTop: 24 }}>
-          <button className="secondary" onClick={() => load(cursor)}>Show more</button>
+      {error && <p className="notice error" role="alert">{error} <button className="link-button" onClick={load}>Try again</button></p>}
+
+      {items === null && !error && (
+        <div className="grid" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => <div key={i} className="skeleton" style={{ aspectRatio: "4 / 5.6" }} />)}
+        </div>
+      )}
+
+      {items?.length === 0 && (
+        <div className="panel" style={{ textAlign: "center", padding: "48px 24px" }}>
+          <h2 style={{ margin: "0 0 6px" }}>Your wardrobe is empty</h2>
+          <p className="muted">Photograph a few garments and Mylo will catalogue each one for you.</p>
+          <Link href="/upload" className="button"><Camera size={16} />Add a photo</Link>
+        </div>
+      )}
+
+      {items && items.length > 0 && shown.length === 0 && (
+        <div className="panel" style={{ textAlign: "center" }}>
+          <p className="muted">Nothing matches these filters.</p>
+          <button className="secondary" onClick={() => { setGroup(""); setColour(""); setAvailability(""); }}>Show everything</button>
+        </div>
+      )}
+
+      {shown.length > 0 && (
+        <div className="grid">
+          {shown.map((item) => (
+            <Link key={item.id} href={`/wardrobe/${item.id}`} className="tile">
+              <div className="tile-img">
+                {SHORT[item.availability_status] && <span className={`pill ${item.availability_status === "IN_LAUNDRY" ? "warn" : "grey"} flag`}>{SHORT[item.availability_status]}</span>}
+                {itemImage(item).generated && <span className="gen" title="AI-generated product image"><Sparkle size={13} /></span>}
+                <ItemThumb item={item} />
+              </div>
+              <div className="tile-body">
+                <h3>{item.title}</h3>
+                <span className="muted">{byId[item.category_id]?.name ?? ""}</span>
+              </div>
+            </Link>
+          ))}
+          {!group && !colour && !availability && (
+            <Link href="/upload" className="tile add">
+              <div className="tile-img"><Camera size={24} /><span>Add a photo</span></div>
+              <div className="tile-body"><span className="muted">Mylo catalogues it for you</span></div>
+            </Link>
+          )}
         </div>
       )}
     </>

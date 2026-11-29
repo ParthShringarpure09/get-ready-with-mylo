@@ -81,6 +81,8 @@ export interface Item {
   attributes: Record<string, any>;
   availability_status: Availability;
   source: "MANUAL" | "PHOTO_CAPTURE" | "SEED";
+  /** "black", "olive"…: the same rules the assistant uses (computed by the API). */
+  colour_families: string[];
   created_at: string;
   updated_at: string;
 }

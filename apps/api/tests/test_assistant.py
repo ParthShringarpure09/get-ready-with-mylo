@@ -384,3 +384,11 @@ def test_openai_loop_runs_tools_and_returns_the_parsed_reply() -> None:
     model._client = NS(responses=NS(parse=stubborn))
     assert model.respond(history=[], tools=[], run_tool=lambda n, a: "{}").reply == "Yes, two."
     assert len(sent) == MAX_TOOL_ROUNDS + 1
+
+
+def test_items_carry_their_colour_families(wardrobe) -> None:
+    me, items = wardrobe
+    got = me.client.get(f"{API}/wardrobe/items/{items['olive jumper']['id']}").json()
+    assert got["colour_families"] == ["grey", "olive"]
+    listed = {i["id"]: i for i in me.client.get(f"{API}/wardrobe/items").json()["items"]}
+    assert listed[items["navy tee"]["id"]]["colour_families"] == ["navy"]

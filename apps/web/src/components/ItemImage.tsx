@@ -1,6 +1,7 @@
 "use client";
 
 import { API, Item } from "@/lib/api";
+import { Hanger } from "./Icons";
 
 /** Best available picture for a garment: the clean generated image if its
  *  colour check passed, else the crop of the real photo, else a colour swatch. */
@@ -17,14 +18,36 @@ export function itemImage(item: Item): { src: string | null; generated: boolean 
 
 export function itemColour(item: Item): string | undefined {
   const a = item.attributes ?? {};
-  return a.user?.primary_colour?.hex ?? a.ai?.primary_colour?.hex ?? undefined;
+  return a.user?.primary_colour?.hex ?? a.ai?.primary_colour?.hex ?? FAMILY_HEX[item.colour_families?.[0]] ?? undefined;
+}
+
+/** Display colour for each colour family (dots, placeholders). */
+export const FAMILY_HEX: Record<string, string> = {
+  black: "#161616", white: "#f7f7f5", cream: "#efe6d2", beige: "#d8c3a5", brown: "#6b4226", grey: "#9a9ca1",
+  navy: "#1f2a44", blue: "#3d6bb0", teal: "#1f7a7a", green: "#2e7d32", olive: "#5d6152", yellow: "#e8c547",
+  orange: "#e07b28", red: "#c0392b", burgundy: "#6d1f2b", pink: "#e8a0b4", purple: "#6a4c93",
+  gold: "#c9a14a", silver: "#b8bcc2",
+};
+
+/** A garment with no picture: a pale field of its colour with a hanger. */
+export function SwatchField({ hex }: { hex?: string }) {
+  const m = hex && /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return <div className="swatch-field" style={{ color: "var(--subtle)" }}><Hanger strokeWidth={1.3} /></div>;
+  const n = parseInt(m[1], 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const tint = `rgb(${c.map((v) => Math.round(v + (255 - v) * 0.84)).join(",")})`;
+  const lum = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+  const ink = lum > 0.78 ? `rgb(${c.map((v) => Math.round(v * 0.6)).join(",")})` : `#${m[1]}`;
+  return <div className="swatch-field" style={{ background: tint, color: ink }}><Hanger strokeWidth={1.3} /></div>;
 }
 
 export function ItemThumb({ item }: { item: Item }) {
   const { src, generated } = itemImage(item);
   if (src) {
-    return <img src={src} alt={generated ? `${item.title} (AI-generated product image)` : item.title} loading="lazy" />;
+    return (
+      <img src={src} className={generated ? undefined : "photo"} loading="lazy"
+           alt={generated ? `${item.title} (AI-generated product image)` : item.title} />
+    );
   }
-  const colour = itemColour(item);
-  return colour ? <span className="swatch" style={{ background: colour }} aria-hidden="true" /> : <span className="muted small">No photo</span>;
+  return <SwatchField hex={itemColour(item)} />;
 }
