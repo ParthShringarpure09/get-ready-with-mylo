@@ -355,7 +355,7 @@ def test_outfit_item_ownership_accepts_matching_owner(db_session: Session) -> No
     item = _make_wardrobe_item(db_session, user, category)
 
     db_session.add(
-        OutfitItem(outfit_id=outfit.id, wardrobe_item_id=item.id, role="TOP", display_order=0)
+        OutfitItem(outfit_id=outfit.id, wardrobe_item_id=item.id, role="top", display_order=0)
     )
     db_session.flush()  # must not raise
 
@@ -369,7 +369,7 @@ def test_outfit_item_ownership_rejects_cross_user_garment(db_session: Session) -
 
     db_session.add(
         OutfitItem(
-            outfit_id=outfit.id, wardrobe_item_id=other_users_item.id, role="TOP", display_order=0
+            outfit_id=outfit.id, wardrobe_item_id=other_users_item.id, role="top", display_order=0
         )
     )
     with pytest.raises(DBAPIError, match="ownership mismatch"):
@@ -491,7 +491,7 @@ def test_ownership_immutability_closes_concurrent_reassignment_race(
         try:
             session.add(
                 OutfitItem(
-                    outfit_id=outfit.id, wardrobe_item_id=item.id, role="TOP", display_order=0
+                    outfit_id=outfit.id, wardrobe_item_id=item.id, role="top", display_order=0
                 )
             )
             session.commit()

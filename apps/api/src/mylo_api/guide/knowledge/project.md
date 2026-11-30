@@ -35,15 +35,16 @@ stated gap), **Planned** (designed or announced, not built).
 | "Items like this one" from image embeddings | Partly built: optional per worker (needs the ML extra) |
 | Homepage with animated Mylo, and this guide chat | Built |
 | Golden-set evaluation harness for garment analysis | Built; the labelled set is still small (one photo) |
-| Personal Stylist (outfit recommendations) | Planned. Database tables for outfits, contexts, feedback and preferences exist from the approved design; no feature code yet |
+| Personal Stylist: chat, styling brief, wardrobe-only outfits, validation, saved outfits, swaps, learning | Built (tested with a rule-based stand-in model; live model quality not yet measured) |
+| Mylo mascot poses for the Stylist | Partly built: states and transitions are wired to real events; the final pose artwork is still the layered homepage render |
 | Travel Suitcase (packing lists) | Planned. "Coming soon" page only |
 | Daily Fashion News | Planned. "Coming soon" page only |
 | Shopping lists, purchases, subscriptions | Planned. Tables exist in the approved design; unused |
 | Email verification, password reset | Planned |
 | Hosting, managed database with backups, error tracking | Planned (needs decisions) |
 
-There are **no personalised outfit recommendations yet**. In the wardrobe
-chat, Mylo says outfit suggestions are coming soon.
+Outfit recommendations live in the Personal Stylist (section 3); the
+wardrobe chat on other pages handles the wardrobe itself.
 
 ## 2. Architecture overview
 
@@ -77,8 +78,12 @@ Browser ── Next.js web app ──/api/*──▶ FastAPI API ──▶ Postg
 - The homepage Mylo is four transparent image layers (body, head, head with
   eyes closed, hand) animated with CSS around their joints: wave, breathing,
   head sway, random blinks, a "thinking" pose; reduced motion is respected.
-- Pages: home, wardrobe, garment page, review, account, sign-in, and
-  coming-soon pages for stylist, travel and news.
+- Pages: home, wardrobe, garment page, review, account, sign-in, the
+  Stylist (full-page chat, outfit cards, saved outfits, style rules), and
+  coming-soon pages for travel and news.
+- The Stylist streams each turn's progress with Server-Sent Events
+  (resumable by event id, with a polling fallback); a mascot state machine
+  maps pipeline events to poses, holding each for at least 600 ms.
 
 ### Backend (apps/api)
 - Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 and
@@ -99,17 +104,19 @@ Browser ── Next.js web app ──/api/*──▶ FastAPI API ──▶ Postg
   (users, profiles, categories, wardrobe items, garment assets, embeddings,
   capture records, outfits and more). Additions go through a recorded change
   control: user sessions, media uploads, processing jobs and an AI-usage
-  ledger were added that way. 10 Alembic migrations.
+  ledger were added that way. 11 Alembic migrations.
 - Integrity in the database itself: named CHECK constraints for status
   values, composite-owner triggers so rows can't point at another user's
   data, `user_id` immutability, ON DELETE CASCADE as the deletion policy.
-- Category taxonomy v1: 7 parent categories, 28 leaf categories (Western
+- Category taxonomy v1: 7 parent categories, 30 leaf categories (Western
   wear), deterministic ids.
 
 ### Background jobs
 - The job queue is a Postgres table (`processing_jobs`), claimed with
   `FOR UPDATE SKIP LOCKED`. Kinds: photo analysis, product-image
-  generation, embedding.
+  generation, embedding, styling turn. A worker can be limited to some
+  kinds (`--kinds STYLING_TURN`), so a long photo analysis never holds up
+  a chat.
 - Up to 3 attempts with backoff (30 s, then 60 s); a job stuck in
   processing for 10 minutes is reclaimed; results commit in the same
   transaction that marks the job complete, so retries are idempotent.
@@ -132,11 +139,11 @@ network or key. Every call uses `store=False`.
   Pydantic-validated schema. Default model `gpt-6.1-terra` (configurable;
   first verified live with `gpt-5.6-sol`). The photo is downscaled to 2048 px
   on the longest side.
-- Per garment: name and short name, one of the 28 categories, bounding box,
+- Per garment: name and short name, one of the 30 categories, bounding box,
   visibility, cut off by frame, main subject or incidental, primary and
   secondary colours with hex, pattern, fabric appearance, construction
-  details (lapel, collar, buttons, pockets…), fit, formality 1–5, occasions,
-  seasons, and four descriptions.
+  details (lapel, collar, buttons, pockets…), heel height band for shoes,
+  fit, formality 1–5, occasions, seasons, and four descriptions.
 - **Honesty by design:** every attribute carries a `basis` of observed,
   inferred or unknown; hidden details must be unknown with no value (the
   parser enforces it). No confidence numbers are stored, because model
@@ -144,7 +151,7 @@ network or key. Every call uses `store=False`.
   "needs a better photo".
 - Crops are cut from the **real photo** using the boxes; the user confirms
   each garment before it enters the wardrobe.
-- Prompt and schema are versioned (prompt v5, schema v3) and every garment
+- Prompt and schema are versioned (prompt v6, schema v4) and every garment
   stores its provenance: model, prompt version, schema version, job, upload
   and capture ids.
 
@@ -218,6 +225,51 @@ by CIEDE2000.
 One Structured Outputs call; nothing is stored. "Privacy by schema": the
 output schema has no fields for names, addresses or card or order numbers,
 so they can't come back. A test keeps it that way.
+
+### Personal Stylist (the main feature)
+Every request, from "uni tomorrow" to a wedding, runs the same five steps
+as one background job; only the depth changes.
+1. **Understand** (structured output): occasion, venue, area, city, time,
+   vibe, tone (playful, neutral or serious) and at most one question, only
+   for what can't be looked up or inferred. The venue comes from
+   OpenStreetMap (Nominatim) and the weather from Open-Meteo for that place
+   and hour; each fact stores its source and fetch time, and "not found"
+   is an answer, never a guess. Stored as a `contexts` row.
+2. **Plan** (structured output): a styling brief written *before* looking
+   at the wardrobe: vibe, palette, a target per slot (ideal garment,
+   acceptable categories, colour families, priority), the plan B chain,
+   rules and tips. Stored and versioned in `styling_briefs`; a revision
+   supersedes, never overwrites.
+3. **Retrieve** (no model): slot by slot, in the user's own wardrobe only,
+   with a fallback ladder: exact, then same colour with a neighbouring
+   garment, then a neighbouring colour, then a rebalanced palette, then a
+   flagged gap. Garments that would have matched but can't be used are
+   reported apart: unavailable (laundry), excluded by the user, breaking a
+   rule, or uncertain (a heel height that isn't known). Ranking uses
+   pgvector cosine similarity where text vectors exist, formality, season
+   and learned preferences.
+4. **Style and validate**: the model picks from the retrieved candidates
+   only (its output schema is built per request with an enum of those ids)
+   and adds tuck, sleeves, explanation and tips. Then a deterministic
+   validator checks: every id is the user's, usable, in the right slot; the
+   outfit is complete; it suits the forecast; the user's hard rules hold
+   (highest heel, covered arms, colours avoided). On failure: one retry
+   with the problems, then a deterministic repair. An invalid outfit is
+   never shown.
+5. **Show and learn**: a separate persona prompt writes Mylo's message
+   (streamed) from the validated facts: playful only when the tone allows,
+   no stereotypes, proportion always positive, stand-ins named honestly,
+   missing pieces only as a separate "worth adding" note. Saves, swaps,
+   wears and dislikes are feedback events; colour preferences are inferred
+   from them with a confidence and kept apart from the user's stated rules.
+- Swaps are deterministic (no model call): only garments that keep the
+  outfit valid are offered.
+- Saved outfits snapshot their slots, so a garment deleted later is flagged
+  instead of silently vanishing.
+- A visualisation (v1) is a flat-lay of the user's own garment pictures;
+  generating a whole-look image is a possible later, optional module.
+- Cost: about four calls on the cheaper models per look, reserved on the
+  spending ledger before the job runs, with a daily limit per user.
 
 ### This guide chat
 A separate endpoint with its own instructions and no tools: it can't see

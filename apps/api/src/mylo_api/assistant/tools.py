@@ -211,7 +211,7 @@ def garment_details(ctx: ToolContext, garment_id: str) -> dict[str, Any]:
             return v.get("value") or v.get("name") or v.get("level")
         return v
 
-    for k in ("pattern", "fabric_appearance", "collar", "neckline", "sleeve_length",
+    for k in ("pattern", "fabric_appearance", "collar", "neckline", "sleeve_length", "heel_height",
               "closure", "buttons", "pockets", "lapel", "fit"):  # fmt: skip
         if (v := val(k)) is not None:
             out[k] = v

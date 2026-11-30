@@ -15,7 +15,7 @@ def test_categories_v1_taxonomy_is_available(api) -> None:
     me = api.sign_up_and_in()
     cats = me.client.get(f"{API}/categories").json()
     v1 = [c for c in cats if c["taxonomy_version"] == "v1" and not c["name"].startswith("cat-")]
-    assert len(v1) == 35
+    assert len(v1) == 37  # 7 parents + 30 leaves (Tops and blouses, Heels added 30 Nov 2026)
     assert sum(1 for c in v1 if not c["is_leaf"]) == 7
 
 

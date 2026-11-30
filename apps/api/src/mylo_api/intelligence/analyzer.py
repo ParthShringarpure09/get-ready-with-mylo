@@ -13,7 +13,7 @@ from typing import Protocol
 
 from mylo_api.intelligence.schemas import GarmentAnalysis
 
-PROMPT_VERSION = "garment-analysis-prompt-v5"  # v5: short_name
+PROMPT_VERSION = "garment-analysis-prompt-v6"  # v5: short_name; v6: heel_height
 
 ANALYSIS_INSTRUCTIONS = """\
 You are the garment-analysis stage of a digital-wardrobe app. You describe
@@ -50,7 +50,13 @@ Honesty rules (most important):
   it is on; if you cannot tell, mark it `unknown` on both. Never count the
   same button, pocket or pattern area for two garments.
 - `bbox`: tight box around the garment, normalised 0-1, origin top-left.
-- `category`: the closest category from the allowed list.
+- `category`: the closest category from the allowed list. Blouses, camis,
+  bodysuits and other dressy tops are "Tops and blouses"; shoes with a raised
+  heel (court shoes, sandals or boots with a heel of 5 cm or more) are
+  "Heels" unless they are clearly boots.
+- `heel_height` (shoes only; otherwise unknown): "flat" (under 1.5 cm), "low"
+  (up to about 4.5 cm), "mid" (about 4.5-8 cm) or "high" (over 8 cm),
+  usually `inferred`. Unknown if the heel can't be seen.
 - `name`: a full descriptive name ("Navy pinstripe single-breasted suit jacket").
   `short_name`: what a person would call it, 2-4 words, colour first
   ("Navy pinstripe blazer", "Champagne silk tie", "Olive quarter-zip jumper").

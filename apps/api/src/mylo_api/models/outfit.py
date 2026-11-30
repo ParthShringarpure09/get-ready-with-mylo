@@ -6,9 +6,12 @@ See `docs/architecture/database-design.md` §3.9, §3.10.
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -17,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,14 +35,22 @@ if TYPE_CHECKING:
     from mylo_api.models.wardrobe import WardrobeItem
 
 
+# Finalised with the Personal Stylist (approved 30 Nov 2026).
+OUTFIT_STATUSES = ("GENERATED", "SAVED", "DISMISSED", "ARCHIVED")
+OUTFIT_ROLES = ("top", "bottom", "one_piece", "outer", "shoes", "bag", "accessory")
+
+
 class Outfit(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     """A generated or user-managed outfit combination.
 
-    `status` has **no CHECK constraint**: although design §3.9 lists
-    `GENERATED`/`SAVED`/`DISMISSED`/`ARCHIVED`, you explicitly instructed
-    not to finalise outfit statuses without further approval, overriding
-    the doc's own "approved conceptual lifecycle" wording. The column
-    stays plain `VARCHAR(30)`, unconstrained, documented as unresolved.
+    `status`: GENERATED (shown in a chat) -> SAVED (kept by the user) ->
+    ARCHIVED; DISMISSED when the user rejects it. Finalised with the
+    Personal Stylist (30 Nov 2026 change control).
+
+    `details` is the outfit as shown: a snapshot of every slot (item id,
+    title, category) so a garment deleted later can be flagged rather than
+    silently vanishing (its `outfit_items` row cascades away), plus the
+    explanation, tips, gaps, visualisation hints, occasion and brief id.
 
     `(id, user_id)` is uniquely constrained in addition to the primary key
     so `feedback_events` can hold a composite FK to it.
@@ -61,6 +73,7 @@ class Outfit(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             ondelete="SET NULL (context_id)",
             name="context_user",
         ),
+        CheckConstraint(f"status IN {OUTFIT_STATUSES}", name="status_valid"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -72,6 +85,10 @@ class Outfit(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     score: Mapped[float | None] = mapped_column(Numeric(6, 5), nullable=True)
     explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_worn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="outfits")
     # viewonly: see the matching note on Context.outfits — `user_id` is
@@ -98,8 +115,7 @@ class OutfitItem(Base):
     same user) is instead enforced by a Postgres trigger added in the
     migration, not a composite FK.
 
-    `role` has no CHECK constraint — the design doc gives no candidate
-    values ("allowed values remain to be finalised").
+    `role`: one of OUTFIT_ROLES (finalised 30 Nov 2026).
 
     ON DELETE: `outfit_id` -> `outfits.id` CASCADE (the join row is
     meaningless without its outfit). `wardrobe_item_id` ->
@@ -111,6 +127,7 @@ class OutfitItem(Base):
     """
 
     __tablename__ = "outfit_items"
+    __table_args__ = (CheckConstraint(f"role IN {OUTFIT_ROLES}", name="role_valid"),)
 
     outfit_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("outfits.id", ondelete="CASCADE"), primary_key=True

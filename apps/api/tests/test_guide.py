@@ -205,5 +205,6 @@ def test_project_dossier_matches_the_code() -> None:
     rows = re.findall(r"^\| (?!Feature|---)(.+?) \| (.+?) \|$", raw, flags=re.M)
     assert rows and all(re.match(r"(Built|Partly built|Planned)\b", s) for _, s in rows)
     # Planned features are never listed as built.
-    for feature in ("Personal Stylist", "Travel Suitcase", "Daily Fashion News"):
+    for feature in ("Travel Suitcase", "Daily Fashion News"):
         assert any(f.startswith(feature) and s.startswith("Planned") for f, s in rows), feature
+    assert any(f.startswith("Personal Stylist") and s.startswith("Built") for f, s in rows)

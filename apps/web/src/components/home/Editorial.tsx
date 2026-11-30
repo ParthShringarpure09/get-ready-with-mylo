@@ -1,7 +1,7 @@
 "use client";
 
-// The three sections still being built. Each says plainly what it will do and
-// that it is on its way — no invented outfits, trips or headlines.
+// Stylist (live), Travel and News (still being built: each says plainly what
+// it will do and that it is on its way, with no invented trips or headlines).
 
 import Link from "next/link";
 import { ArrowRight, Newspaper, Sparkles, Suitcase } from "../Icons";
@@ -24,9 +24,8 @@ export function StylistSection() {
       <div className="hsec-copy">
         <p className="hsec-eyebrow">Personal stylist</p>
         <h2>Outfits from<br />what you own</h2>
-        <p>Tell Mylo where you&rsquo;re going and he&rsquo;ll put together looks from your own wardrobe, matched to the weather and your style.</p>
-        <Soon />
-        <Link href="/stylist" className="hsec-link">See what&rsquo;s planned <ArrowRight size={17} /></Link>
+        <p>Tell Mylo where you&rsquo;re going. He checks the weather there, sketches a look and builds it from your own wardrobe, saying honestly when a piece is a stand-in.</p>
+        <Link href="/stylist" className="hsec-link">Get styled <ArrowRight size={17} /></Link>
       </div>
     </Reveal>
   );

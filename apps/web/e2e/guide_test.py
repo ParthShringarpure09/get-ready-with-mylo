@@ -69,7 +69,7 @@ with sync_playwright() as p:
     # 2. It answers questions about the platform.
     guide.get_by_role("button", name="What's coming soon?").click()
     expect(guide.locator(".my-reply")).to_have_count(2, timeout=15000)
-    expect(guide.locator(".my-reply").last).to_contain_text("Stylist")
+    expect(guide.locator(".my-reply").last).to_contain_text("Travel")
     pg.screenshot(path=S + "2-answer.png")
 
     # 3. Employer mode: its own welcome and conversation, then back.

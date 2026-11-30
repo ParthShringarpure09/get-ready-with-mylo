@@ -121,6 +121,23 @@ class Settings(BaseSettings):
     openai_guide_model: str | None = None
     guide_messages_per_user_per_day: int = 40
 
+    # --- Personal Stylist ---------------------------------------------------
+    # Structured steps (understand, plan, style) and Mylo's replies. Empty =
+    # the chat model. Cheaper tiers on purpose: a look is about 4 calls.
+    openai_stylist_model: str | None = None
+    openai_stylist_reply_model: str | None = None
+    stylist_turns_per_user_per_day: int = 60
+    # Relative times ("tonight at 9") are read in this zone unless the place
+    # found says otherwise.
+    stylist_timezone: str = "Europe/London"
+    # OpenStreetMap's usage policy asks for an identifying User-Agent.
+    osm_user_agent: str = (
+        "GetReadyWithMylo/1.0 (+https://github.com/ParthShringarpure09/get-ready-with-mylo)"
+    )
+    # A styling turn is one job; it is never retried automatically (it has
+    # already spoken to the user), so the worker polls it quickly.
+    stylist_lookups_enabled: bool = True
+
     # --- Receipts (add garments from a receipt photo) --------------------
     # Empty = the vision model. Receipts are mostly text, so a cheap tier works.
     openai_receipt_model: str | None = None
@@ -141,6 +158,7 @@ class Settings(BaseSettings):
     ai_cost_assistant_message_usd: float = 0.003
     ai_cost_receipt_reading_usd: float = 0.02
     ai_cost_guide_message_usd: float = 0.005
+    ai_cost_styling_turn_usd: float = 0.015
     # How long a job waits before re-checking the budget.
     ai_budget_retry_seconds: int = 3600
 

@@ -16,7 +16,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ANALYSIS_SCHEMA_VERSION = "garment-analysis-v3"  # v2: is_main_subject; v3: short_name
+ANALYSIS_SCHEMA_VERSION = "garment-analysis-v4"  # v2: is_main_subject; v3: short_name;
+# v4: heel_height, categories "Tops and blouses" and "Heels"
 
 # Must match the v1 leaf categories seeded by migration 4c2e9a7b1d05
 # (enforced by tests/test_intelligence_unit.py).
@@ -24,6 +25,7 @@ LeafCategory = Literal[
     "T-shirts",
     "Shirts",
     "Polo shirts",
+    "Tops and blouses",
     "Knitwear",
     "Sweatshirts and hoodies",
     "Trousers",
@@ -38,6 +40,7 @@ LeafCategory = Literal[
     "Coats",
     "Jackets",
     "Formal shoes",
+    "Heels",
     "Trainers",
     "Boots",
     "Sandals",
@@ -52,6 +55,11 @@ LeafCategory = Literal[
 ]
 
 Basis = Literal["observed", "inferred", "unknown"]
+
+# Heel height bands the analysis may report, with their upper bound in cm.
+# A style rule such as "heels up to 5 cm" accepts a band only if its upper
+# bound fits; the owner can also enter an exact height on the garment page.
+HEEL_BANDS_CM = {"flat": 1.5, "low": 4.5, "mid": 8.0, "high": 15.0}
 Visibility = Literal["full", "mostly", "partial", "minimal"]
 
 
@@ -113,6 +121,8 @@ class Garment(_Strict):
     collar: Attr
     neckline: Attr
     sleeve_length: Attr
+    # Shoes only: "flat", "low", "mid" or "high" (see HEEL_BANDS_CM).
+    heel_height: Attr
     closure: Attr
     buttons: Attr
     pockets: Attr
@@ -141,4 +151,7 @@ class GarmentAnalysis(_Strict):
             for attr in (g.pattern, g.fabric_appearance, g.lapel, g.collar, g.buttons):
                 if attr.basis == "unknown" and attr.value is not None:
                     attr.value = None  # normalise rather than reject
+            h = g.heel_height
+            if h.value is not None and h.value.lower() not in HEEL_BANDS_CM:
+                h.value, h.basis = None, "unknown"  # an unusable answer is unknown
         return problems

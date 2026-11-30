@@ -136,6 +136,7 @@ export default function WardrobePage() {
           <div className="sub">
             {items === null ? "Loading…" : `${total} ${total === 1 ? "garment" : "garments"}`}
             {away > 0 && `, ${away} in the laundry`}
+            <Link href="/stylist#saved" className="sub-link">Saved outfits</Link>
           </div>
         </div>
         <span className="spacer" />

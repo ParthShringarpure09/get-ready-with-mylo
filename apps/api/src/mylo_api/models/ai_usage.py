@@ -29,6 +29,7 @@ AI_OPERATIONS = (
     "ASSISTANT_CHAT",
     "RECEIPT_READING",
     "GUIDE_CHAT",
+    "STYLING_TURN",
 )
 
 

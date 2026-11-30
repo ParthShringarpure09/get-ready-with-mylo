@@ -43,6 +43,7 @@ def estimated_cost(operation: str) -> Decimal:
         "ASSISTANT_CHAT": s.ai_cost_assistant_message_usd,
         "RECEIPT_READING": s.ai_cost_receipt_reading_usd,
         "GUIDE_CHAT": s.ai_cost_guide_message_usd,
+        "STYLING_TURN": s.ai_cost_styling_turn_usd,
     }.get(operation, 0.0)
     return Decimal(str(per_call)).quantize(Decimal("0.0001"))
 

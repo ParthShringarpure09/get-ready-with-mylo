@@ -18,7 +18,7 @@ from functools import cache
 from importlib.resources import files
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 log = logging.getLogger(__name__)
 
@@ -104,8 +104,10 @@ def instructions(mode: Mode) -> str:
 
 
 class GuideReply(BaseModel):
-    reply: str = Field(max_length=4000)
-    suggestions: list[str] = Field(max_length=3)
+    # No length keywords: strict structured outputs may not accept them.
+    # Trimmed in code instead.
+    reply: str
+    suggestions: list[str]
 
 
 @dataclass
@@ -153,7 +155,7 @@ class OpenAIGuideModel:
                 "output_tokens": response.usage.output_tokens,
             }
         return GuideOutcome(
-            reply=parsed.reply,
+            reply=parsed.reply[:4000],
             suggestions=[s.strip() for s in parsed.suggestions if s.strip()][:3],
             model=response.model or self.model,
             usage=usage,

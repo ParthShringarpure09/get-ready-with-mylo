@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -19,6 +19,21 @@ from mylo_api.db.mixins import UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from mylo_api.models.outfit import Outfit
     from mylo_api.models.user import User
+
+
+# Finalised with the Personal Stylist (30 Nov 2026). SKIPPED is never read
+# as negative; SELECTED = picked as the replacement in a swap.
+FEEDBACK_EVENTS = (
+    "LIKED",
+    "DISLIKED",
+    "SAVED",
+    "UNSAVED",
+    "WORN",
+    "SKIPPED",
+    "SELECTED",
+    "SWAPPED",
+    "ANOTHER_LOOK",
+)
 
 
 class FeedbackEvent(UUIDPrimaryKeyMixin, Base):
@@ -50,6 +65,7 @@ class FeedbackEvent(UUIDPrimaryKeyMixin, Base):
             ondelete="CASCADE",
             name="outfit_user",
         ),
+        CheckConstraint(f"event_type IN {FEEDBACK_EVENTS}", name="event_type_valid"),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(

@@ -21,6 +21,7 @@ _LOOK_FIELDS = (
     "collar",
     "neckline",
     "sleeve_length",
+    "heel_height",
     "closure",
     "buttons",
     "pockets",

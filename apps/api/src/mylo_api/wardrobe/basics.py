@@ -157,6 +157,7 @@ KIND_BY_CATEGORY: dict[str, str] = {
     "Shorts": "shorts", "Skirts": "skirt", "Suit jackets and blazers": "coat",
     "Suit trousers": "trousers", "Dresses": "dress-tee", "Coats": "coat", "Jackets": "jacket",
     "Formal shoes": "shoes", "Trainers": "trainers", "Boots": "boots", "Sandals": "sandals",
+    "Tops and blouses": "shirt", "Heels": "shoes",
     "Belts": "belt", "Bags": "tote",
 }  # fmt: skip
 MAX_PICKS = 60

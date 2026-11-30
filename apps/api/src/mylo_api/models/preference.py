@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -18,6 +18,11 @@ from mylo_api.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from mylo_api.models.user import User
+
+
+# Finalised with the Personal Stylist (30 Nov 2026): what the user told us
+# versus what we inferred from their behaviour. Kept apart everywhere.
+PREFERENCE_PROVENANCE = ("USER_STATED", "INFERRED")
 
 
 class PreferenceProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -46,6 +51,10 @@ class PreferenceProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "preference_key",
             unique=True,
             postgresql_where=text("effective_to IS NULL"),
+        ),
+        CheckConstraint(f"provenance IN {PREFERENCE_PROVENANCE}", name="provenance_valid"),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0 AND confidence <= 1)", name="confidence_range"
         ),
     )
 

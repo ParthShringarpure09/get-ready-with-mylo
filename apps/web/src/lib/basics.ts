@@ -54,4 +54,5 @@ export const KIND_BY_CATEGORY: Record<string, string> = {
   "Skirts": "skirt", "Suit jackets and blazers": "coat", "Suit trousers": "trousers",
   "Dresses": "dress-tee", "Coats": "coat", "Jackets": "jacket", "Formal shoes": "shoes",
   "Trainers": "trainers", "Boots": "boots", "Sandals": "sandals", "Belts": "belt", "Bags": "tote",
+  "Tops and blouses": "shirt", "Heels": "shoes",
 };

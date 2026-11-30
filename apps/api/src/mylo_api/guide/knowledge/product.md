@@ -38,6 +38,24 @@ On the Wardrobe pages, Mylo sits in the corner as a chat. There you can:
   deleted);
 - add photos, receipts and basics, and review what Mylo found.
 
+### Personal Stylist
+On the Stylist page, tell Mylo where you're going ("date at Wonderbar on
+Friday", "girls' night in Merchant City"). He:
+- asks at most one question, only if he needs it (like the time, for the
+  weather);
+- checks the venue and the weather for that place and time;
+- pitches a direction in words, then builds the outfit from your own
+  wardrobe when you say yes. Every piece is something you own; when the
+  ideal piece is missing he uses the closest one you have and says so
+  ("You don't have a camel coat, so I used your navy one");
+- shows the look as a card with your garment pictures, why it works and
+  tips. You can save it, swap a piece, or ask for another look.
+- respects your style rules (highest heel, arms covered, colours you
+  avoid), set from the Style rules button.
+Saved outfits live on the Stylist page (and are linked from Wardrobe): view,
+rename, delete, or mark "wear it again". If a garment is later deleted, the
+outfit says so.
+
 ### Your data
 - Before any photo is analysed, Mylo asks for your consent.
 - Location and other hidden data are removed from your photos when they're
@@ -46,13 +64,11 @@ On the Wardrobe pages, Mylo sits in the corner as a chat. There you can:
   or delete your account and all of it.
 
 ## Coming soon (not available yet)
-- Personal Stylist: outfit ideas built from the clothes you own, for an
-  occasion and the weather.
 - Travel Suitcase: a packing list for a trip, built from your wardrobe.
 - Daily Fashion News: a short daily read on trends, with notes on how they
   fit the clothes you own.
 These sections are on the homepage and in the top menu, marked "Coming
-soon". Mylo can't suggest outfits yet.
+soon".
 
 ## How the smart parts work (plain words)
 - Mylo looks at each photo and describes what is clearly visible, and is

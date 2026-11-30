@@ -37,7 +37,8 @@ keeps the conversation (for the browser session) when it's closed.
 | --- | --- |
 | `/login` | Sign in or create an account (Mylo on the card); lands on the homepage |
 | `/` | Homepage: Mylo (animated) says hello, four feature cards, then a live preview of your wardrobe (real count, first garments) and short sections for Stylist, Travel and News. Its chat is the **guide** (about Mylo, with a "For employers" mode), not the wardrobe chat: see `docs/architecture/guide.md` |
-| `/stylist`, `/travel`, `/news` | What each section will do, marked "Coming soon" (no invented outfits or headlines) |
+| `/stylist` | Personal Stylist: full-page chat with Mylo, outfit cards built from your own wardrobe, Save / Swap / Another look, Saved outfits, Style rules (see `docs/architecture/stylist.md`) |
+| `/travel`, `/news` | What each section will do, marked "Coming soon" (no invented trips or headlines) |
 | `/wardrobe` | The garment grid (the generated product image whenever one exists, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
 | `/wardrobe/[id]` | Your photo or the generated image (labelled); rename; availability; regenerate; delete |
 | `/review` | Full-page review, for editing a found garment's name and category in detail |
@@ -92,6 +93,7 @@ export MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_te
 uv run --project ../api --with playwright python e2e/mylo_test.py    # pop-ups and Mylo
 uv run --project ../api --with playwright python e2e/smoke_test.py   # the full pages, export, delete
 uv run --project ../api --with playwright python e2e/guide_test.py   # homepage guide, employer mode, adding back deleted garments
+uv run --project ../api --with playwright python e2e/stylist_test.py # Personal Stylist acceptance cases
 ```
 
 Screenshots go to `e2e/screenshots/`. The first run may need

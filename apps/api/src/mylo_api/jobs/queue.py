@@ -14,7 +14,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, true
 from sqlalchemy.orm import Session
 
 from mylo_api.config import get_settings
@@ -47,8 +47,11 @@ def enqueue(
     return job
 
 
-def claim_next(db: Session, worker_id: str) -> ProcessingJob | None:
-    """Claim one runnable job and commit the claim. Returns None if idle."""
+def claim_next(
+    db: Session, worker_id: str, kinds: tuple[str, ...] | None = None
+) -> ProcessingJob | None:
+    """Claim one runnable job (of `kinds`, if given) and commit the claim.
+    Returns None if idle."""
     now = _now()
     stale_before = now - timedelta(seconds=get_settings().job_stale_after_seconds)
     job = db.scalar(
@@ -59,6 +62,7 @@ def claim_next(db: Session, worker_id: str) -> ProcessingJob | None:
                 and_(ProcessingJob.status == "PROCESSING", ProcessingJob.locked_at < stale_before),
             )
         )
+        .where(ProcessingJob.kind.in_(kinds) if kinds else true())
         .order_by(ProcessingJob.run_after)
         .limit(1)
         .with_for_update(skip_locked=True)

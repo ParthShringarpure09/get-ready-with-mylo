@@ -5,6 +5,7 @@ without image generation configured, and vice versa."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from mylo_api.intelligence.analyzer import GarmentAnalyzer
 from mylo_api.intelligence.embeddings import ImageEmbedder, TextEmbedder
@@ -17,3 +18,6 @@ class Providers:
     generator: GarmentImageGenerator
     text_embedder: TextEmbedder
     image_embedder: ImageEmbedder | None = None  # optional ML stack
+    # Personal Stylist: mylo_api.stylist.pipeline.StylistProviders (model,
+    # places, weather). None on workers that don't style.
+    stylist: Any = None

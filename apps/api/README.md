@@ -75,6 +75,7 @@ startup if missing — this is intentional fail-fast behaviour, not a bug.
 | `MYLO_ASSISTANT_MESSAGES_PER_USER_PER_DAY` | `50` | Assistant daily message limit |
 | `MYLO_OPENAI_RECEIPT_MODEL` | vision model | Reading receipts (docs/architecture/receipts.md) |
 | `MYLO_OPENAI_GUIDE_MODEL` | chat model | Homepage guide (docs/architecture/guide.md) |
+| `MYLO_OPENAI_STYLIST_MODEL` | chat model | Personal Stylist steps; more settings in docs/architecture/stylist.md |
 | `MYLO_RECEIPTS_PER_USER_PER_DAY` | `20` | Receipt reading daily limit |
 | `MYLO_AI_MONTHLY_BUDGET_USD` | `50` | Global cap on estimated AI spend per calendar month (all users) |
 | `MYLO_AI_COST_*_USD` | `0.02` / `0.08` / `0.0001` / `0.003` / `0.02` | Per-call estimates: photo analysis / product image / text embedding / Mylo message / receipt |
@@ -182,6 +183,7 @@ All routes are under `/api/v1`. Errors always look like
 | POST | `/captures/{id}/confirm`, `/captures/{id}/reject` | session + CSRF | Confirm adds the garment to the wardrobe |
 | POST | `/search` | session + CSRF | Hybrid search in your own wardrobe (see `docs/architecture/search.md`) |
 | POST | `/guide/chat` | session + CSRF | Homepage guide about Mylo itself, `mode` `home` or `project`; no wardrobe access (see `docs/architecture/guide.md`) |
+| * | `/stylist/...`, `/outfits/...` | session (+ CSRF for writes) | Personal Stylist chat, turn events (SSE), swaps, style rules, saved outfits (see `docs/architecture/stylist.md`) |
 
 **CSRF:** every POST/PATCH/DELETE from a signed-in client must send the
 `mylo_csrf` cookie's value in an `X-CSRF-Token` header.

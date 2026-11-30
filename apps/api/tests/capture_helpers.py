@@ -44,6 +44,7 @@ def _garment(name, category, bbox, visibility="full", **extra):
         "collar": _attr(None),
         "neckline": _attr(None),
         "sleeve_length": _attr(None),
+        "heel_height": _attr(None),
         "closure": _attr(None),
         "buttons": _attr(None),
         "pockets": _attr(None),

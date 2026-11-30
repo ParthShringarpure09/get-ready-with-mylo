@@ -37,7 +37,12 @@ from mylo_api.db.base import Base
 from mylo_api.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin
 
 JOB_STATUSES = ("PENDING", "QUEUED", "PROCESSING", "COMPLETED", "FAILED")
-JOB_KINDS = ("GARMENT_PHOTO_ANALYSIS", "GARMENT_RECONSTRUCTION", "GARMENT_EMBEDDING")
+JOB_KINDS = (
+    "GARMENT_PHOTO_ANALYSIS",
+    "GARMENT_RECONSTRUCTION",
+    "GARMENT_EMBEDDING",
+    "STYLING_TURN",
+)
 
 
 class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):

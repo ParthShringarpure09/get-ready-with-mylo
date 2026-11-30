@@ -36,8 +36,8 @@ function Frame({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* The homepage has its own Mylo (a guide to the platform); the wardrobe chat is everywhere else. */}
-      {path === "/" ? <GuidePanel /> : <MyloPanel />}
-      <MyloGreeting />
+      {path === "/" ? <GuidePanel /> : path === "/stylist" ? null : <MyloPanel />}
+      {path !== "/stylist" && <MyloGreeting />}
       <WardrobeDialogs />
     </>
   );

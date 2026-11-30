@@ -17,6 +17,8 @@ from mylo_api.db.session import engine
 from mylo_api.guide.routes import router as guide_router
 from mylo_api.receipts.routes import router as receipts_router
 from mylo_api.search.routes import router as search_router
+from mylo_api.stylist.chat_routes import router as stylist_chat_router
+from mylo_api.stylist.routes import router as stylist_router
 from mylo_api.wardrobe.routes import router as wardrobe_router
 
 API_PREFIX = "/api/v1"
@@ -52,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(assistant_router, prefix=API_PREFIX)
     app.include_router(receipts_router, prefix=API_PREFIX)
     app.include_router(guide_router, prefix=API_PREFIX)
+    app.include_router(stylist_router, prefix=API_PREFIX)
+    app.include_router(stylist_chat_router, prefix=API_PREFIX)
 
     # Added last = outermost. Security headers wrap everything, including
     # the 500 response the request-context middleware writes for a crash.
