@@ -73,6 +73,10 @@ class CaptureOut(BaseModel):
     in_wardrobe: bool | None = None
     # For pending captures: an owned garment that looks like the same thing.
     duplicate_of: dict[str, str] | None = None
+    # Pending again after being deleted: offered back, not new. `previous` is
+    # what the owner had named and filed it as (absent for older deletions).
+    previously_removed: bool = False
+    previous: dict[str, str] | None = None
     created_at: datetime
 
 
@@ -91,6 +95,8 @@ def _capture_out(record, info: dict | None = None) -> CaptureOut:
     return CaptureOut(
         in_wardrobe=info.get("in_wardrobe"),
         duplicate_of=info.get("duplicate_of"),
+        previously_removed=info.get("previously_removed", False),
+        previous=info.get("previous"),
         id=record.id,
         upload_id=uuid.UUID(record.source_reference),
         review_status=record.review_status,
@@ -170,6 +176,7 @@ def get_capture(capture_id: uuid.UUID, auth: Auth, db: DbSession) -> Any:
 @router.get("/captures/{capture_id}/image")
 def capture_image(capture_id: uuid.UUID, auth: Auth, db: DbSession, storage: StorageDep):
     record = service.get_capture(db, auth.user.id, capture_id)
+    service.ensure_crop(db, storage, record)  # re-cut if its garment was deleted
     return _image_response(storage, record.extracted_fields["crop"]["object_key"])
 
 

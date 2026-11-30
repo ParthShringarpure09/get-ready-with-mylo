@@ -29,14 +29,14 @@ first-party and no CORS setup is needed.
 ## Screens
 
 Mylo is the main way to manage the wardrobe: a compact chat that floats on the
-right of every page (avatar, "Online", message box at the bottom). It opens
+right of every page except the homepage (which has the guide) (avatar, "Online", message box at the bottom). It opens
 from the corner, from the search button in the top bar, or with ⌘K / Ctrl+K, and
 keeps the conversation (for the browser session) when it's closed.
 
 | Path | What it does |
 | --- | --- |
 | `/login` | Sign in or create an account (Mylo on the card); lands on the homepage |
-| `/` | Homepage: Mylo (animated) says hello, four feature cards, then a live preview of your wardrobe (real count, first garments) and short sections for Stylist, Travel and News |
+| `/` | Homepage: Mylo (animated) says hello, four feature cards, then a live preview of your wardrobe (real count, first garments) and short sections for Stylist, Travel and News. Its chat is the **guide** (about Mylo, with a "For employers" mode), not the wardrobe chat: see `docs/architecture/guide.md` |
 | `/stylist`, `/travel`, `/news` | What each section will do, marked "Coming soon" (no invented outfits or headlines) |
 | `/wardrobe` | The garment grid (the generated product image whenever one exists, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
 | `/wardrobe/[id]` | Your photo or the generated image (labelled); rename; availability; regenerate; delete |
@@ -91,6 +91,7 @@ Then, from `apps/web`:
 export MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg
 uv run --project ../api --with playwright python e2e/mylo_test.py    # pop-ups and Mylo
 uv run --project ../api --with playwright python e2e/smoke_test.py   # the full pages, export, delete
+uv run --project ../api --with playwright python e2e/guide_test.py   # homepage guide, employer mode, adding back deleted garments
 ```
 
 Screenshots go to `e2e/screenshots/`. The first run may need

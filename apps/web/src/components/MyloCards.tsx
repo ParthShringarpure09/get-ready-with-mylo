@@ -105,14 +105,18 @@ function CaptureRow({ c, note, addedHere, act }: {
         {c.review_status === "PENDING" && c.duplicate_of && (
           <span className="my-dupe">You may already have this: {c.duplicate_of.title}</span>
         )}
+        {c.review_status === "PENDING" && c.previously_removed && !c.duplicate_of && (
+          <span className="my-back">You removed this earlier</span>
+        )}
         {note.error && <span className="bad">{note.error}</span>}
       </span>
       {status ?? (
         <span className="my-row-actions">
           <button className="my-icon-btn" onClick={() => act("reject")} disabled={note.busy}
                   aria-label={`Not mine: ${name}`} title="Not mine"><Close size={15} /></button>
-          <button className="my-add" onClick={() => act("confirm")} disabled={note.busy} aria-label={`Add ${name}`}>
-            {c.duplicate_of ? "Add anyway" : "Add"}
+          <button className="my-add" onClick={() => act("confirm")} disabled={note.busy}
+                  aria-label={`${c.previously_removed && !c.duplicate_of ? "Add back" : "Add"} ${name}`}>
+            {c.duplicate_of ? "Add anyway" : c.previously_removed ? "Add back" : "Add"}
           </button>
         </span>
       )}
@@ -178,6 +182,7 @@ function CaptureList({ captures, reload, intro, added, onAdded }: {
     inWardrobe: captures.filter((c) => c.review_status === "CONFIRMED" && c.in_wardrobe !== false).length,
     removed: captures.filter((c) => c.review_status === "CONFIRMED" && c.in_wardrobe === false).length,
     rejected: captures.filter((c) => c.review_status === "REJECTED").length,
+    back: open.filter((c) => c.previously_removed).length,
     adding,
   };
   return (
@@ -197,11 +202,23 @@ function CaptureList({ captures, reload, intro, added, onAdded }: {
   );
 }
 
-interface Summary { total: number; open: number; added: number; inWardrobe: number; removed: number; rejected: number; adding: boolean }
+interface Summary { total: number; open: number; added: number; inWardrobe: number; removed: number; rejected: number; back: number; adding: boolean }
 
 function summaryText(s: Summary, photos: number): string {
   const where = photos > 1 ? "in your photos" : "in your photo";
   if (s.adding) return "Your garments are being added to your wardrobe…";
+  if (s.back > 0) {
+    // The photo was sent again after some of its garments were deleted.
+    const offer = s.back === 1
+      ? "One garment you removed earlier is here. Want it back in your wardrobe?"
+      : `${cap(count(s.back))} garments you removed earlier are here. Want them back in your wardrobe?`;
+    const already = s.inWardrobe;
+    const newOnes = s.open - s.back;
+    const rest: string[] = [];
+    if (newOnes > 0) rest.push(`${cap(count(newOnes))} more ${newOnes === 1 ? "garment is" : "garments are"} new to check.`);
+    if (already > 0) rest.push(`${cap(count(already))} ${already === 1 ? "is" : "are"} still in your wardrobe.`);
+    return [offer, ...rest].join(" ");
+  }
   if (s.open > 0 && s.open === s.total) {
     if (s.total === 1) return `I found a garment ${where}. Is it yours?`;
     if (s.total === 2) return `I found two garments ${where}. Are both yours?`;

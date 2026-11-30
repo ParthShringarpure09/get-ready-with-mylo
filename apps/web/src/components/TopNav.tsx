@@ -87,7 +87,7 @@ function Profile() {
 
 export function TopNav() {
   const path = usePathname();
-  const { setOpen } = useMylo();
+  const { openWardrobeChat } = useMylo();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
@@ -107,7 +107,7 @@ export function TopNav() {
           ))}
         </nav>
         <div className="tn-right">
-          <button className="tn-icon" aria-label="Search your wardrobe with Mylo" onClick={() => setOpen(true)}>
+          <button className="tn-icon" aria-label="Search your wardrobe with Mylo" onClick={openWardrobeChat}>
             <Search size={20} />
           </button>
           <Notifications />

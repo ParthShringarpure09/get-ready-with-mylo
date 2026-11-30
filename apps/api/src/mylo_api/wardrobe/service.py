@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import base64
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -105,6 +105,7 @@ def delete_item(db: Session, storage: Storage, owner_id: uuid.UUID, item_id: uui
     keys = list(
         db.scalars(select(GarmentAsset.object_key).where(GarmentAsset.wardrobe_item_id == item.id))
     )
+    _remember_on_capture(db, owner_id, item)
     # A SQL DELETE, not session.delete(): the ORM would try to null the
     # children's foreign keys. The database's ON DELETE CASCADE is the
     # deletion policy (design doc 7.6, 12.12).
@@ -112,6 +113,37 @@ def delete_item(db: Session, storage: Storage, owner_id: uuid.UUID, item_id: uui
     db.commit()
     for key in keys:
         storage.delete(key)
+
+
+def _remember_on_capture(db: Session, owner_id: uuid.UUID, item: WardrobeItem) -> None:
+    """A garment that came from a photo leaves a note on its capture record:
+    what the owner had made of it (name, category, corrections). If the same
+    photo is sent again, the garment can be added back as they left it."""
+    from mylo_api.models.capture import CaptureRecord
+
+    raw = ((item.attributes or {}).get("provenance") or {}).get("capture_record_id")
+    if not raw:
+        return
+    try:
+        record = db.scalar(
+            select(CaptureRecord).where(
+                CaptureRecord.id == uuid.UUID(str(raw)), CaptureRecord.user_id == owner_id
+            )
+        )
+    except ValueError:
+        return
+    if record is None:
+        return
+    record.extracted_fields = {
+        **(record.extracted_fields or {}),
+        "removed_item": {
+            "item_id": str(item.id),
+            "title": item.title,
+            "category_id": str(item.category_id),
+            "user": (item.attributes or {}).get("user") or {},
+            "removed_at": datetime.now(UTC).isoformat(),
+        },
+    }
 
 
 def image_asset(db: Session, owner_id: uuid.UUID, item_id: uuid.UUID, variant: str) -> GarmentAsset:

@@ -138,3 +138,10 @@ export const Stylist = (p: P) => (
 );
 export const ArrowRight = (p: P) => <Svg {...p}><path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5" /></Svg>;
 export const ChevronDown = (p: P) => <Svg {...p}><path d="M6.5 9.5 12 15l5.5-5.5" /></Svg>;
+export const ArrowLeft = (p: P) => <Svg {...p}><path d="M19 12H5M10.5 6.5 5 12l5.5 5.5" /></Svg>;
+export const Blueprint = (p: P) => (
+  <Svg {...p}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d="m8.5 10-2 2 2 2M15.5 10l2 2-2 2M13 9l-2 6" />
+  </Svg>
+);

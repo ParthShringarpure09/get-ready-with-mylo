@@ -433,6 +433,7 @@ label { display: block; font-weight: 600; font-size: 0.8125rem; margin-bottom: 6
 .my-photo-img img { width: 100%; height: 100%; object-fit: cover; }
 .my-photo small { font-size: 0.6875rem; color: var(--muted); text-align: center; line-height: 1.2; }
 .my-dupe { color: #9a6700 !important; }
+.my-back { color: #7a4f36 !important; }
 .danger-solid { background: var(--bad); }
 .danger-solid:hover { background: #8f1d16; }
 
@@ -764,3 +765,29 @@ body:has(.home) .topnav:not(.scrolled) { background: transparent; }
   .mc-rise, .mc-breathe, .mc-head, .mc-hand, .mc-wave .mc-hand, .mc-dashes, .hero-wave, .home-more, .fcard::before, .fcard::after { animation: none !important; }
   .reveal, .reveal .wp-card, .reveal .ed-piece { opacity: 1; transform: none; translate: none; transition: none; }
 }
+
+/* ---------- homepage guide (Mylo explains Mylo) ---------- */
+.gd-back { width: 30px; height: 30px; padding: 0; margin-right: -4px; border-radius: 8px; background: none; color: var(--muted); box-shadow: none; flex: none; }
+.gd-back:hover { background: var(--well); color: var(--ink); }
+.gd-switch { margin: 12px 16px 0; flex: none; justify-content: flex-start; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 14px; text-align: left; }
+.gd-switch-text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.gd-switch-text b { font-size: 0.84375rem; }
+.gd-switch-text span { font-size: 0.75rem; color: var(--muted); font-weight: 450; }
+.gd-switch > svg:last-child { color: var(--muted); transition: transform .2s; flex: none; }
+.gd-switch:hover > svg:last-child { transform: translateX(2px); color: var(--ink); }
+.gd-mode { margin: 12px 16px 0; flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px;
+  background: linear-gradient(135deg, #fff6e6, #fdeef0 50%, #f1edff); font-size: 0.78125rem; font-weight: 600; color: #4b3f8f; }
+.gd-mode > span { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.gd-mode .link-button { color: #4b3f8f; white-space: nowrap; }
+.gd-welcome { animation: gd-in .5s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes gd-in { from { opacity: 0; transform: translateY(8px); } }
+.gd-panel .my-ask { padding-left: 14px; }
+.gd-panel .my-thread { gap: 12px; }
+
+/* light formatting in guide replies */
+.rt > * + * { margin-top: 8px !important; }
+.rt p { margin: 0; white-space: pre-wrap; }
+.rt ul, .rt ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.rt li::marker { color: #a08a7a; }
+.rt b { font-weight: 650; }
+.rt code { font-size: 0.8125em; padding: 1px 5px; border-radius: 5px; background: var(--well); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

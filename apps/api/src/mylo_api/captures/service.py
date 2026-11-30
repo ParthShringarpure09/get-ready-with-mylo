@@ -106,6 +106,11 @@ def create_upload(
             job.status in ("PENDING", "QUEUED", "PROCESSING")
             or (job.status == "COMPLETED" and (job.result or {}).get("capture_record_ids"))
         ):
+            if job.status == "COMPLETED":
+                # Sending the photo again is a request to add from it again:
+                # garments deleted since are offered back (active ones aren't).
+                reopen_removed(db, storage, user_id, existing.id)
+                db.commit()
             return existing, job, False
         _require_quota(db, user_id)
         ai_budget.require_available(db)
@@ -221,6 +226,17 @@ def confirm_capture(
     _require_pending(record)
     fields = record.extracted_fields
     garment = fields["garment"]
+    # Added back after being deleted: as the owner left it, unless they now
+    # choose otherwise.
+    before = fields.get("removed_item") or {}
+    title = title or before.get("title")
+    corrections = corrections or before.get("user") or {}
+    if category_id is None and before.get("category_id"):
+        candidate = uuid.UUID(before["category_id"])
+        if db.scalar(
+            select(Category.id).where(Category.id == candidate, Category.parent_id.is_not(None))
+        ):
+            category_id = candidate
 
     if category_id is None:
         category_id = _default_category_id(db, garment["category"])
@@ -246,7 +262,7 @@ def confirm_capture(
     db.flush()
 
     crop = fields["crop"]
-    crop_bytes = storage.get(crop["object_key"])
+    crop_bytes = ensure_crop(db, storage, record)
     db.add(
         GarmentAsset(
             wardrobe_item_id=item.id,
@@ -262,7 +278,13 @@ def confirm_capture(
         )
     )
     record.review_status = "CONFIRMED"
-    record.extracted_fields = {**fields, "wardrobe_item_id": str(item.id)}
+    kept = {k: v for k, v in fields.items() if k != "removed_item"}
+    if before:
+        kept["restored"] = {
+            "at": datetime.now(UTC).isoformat(),
+            "previous_item_id": before.get("item_id"),
+        }
+    record.extracted_fields = {**kept, "wardrobe_item_id": str(item.id)}
     db.flush()
 
     # Clean product image, generated in the background. Not for garments the
@@ -339,6 +361,70 @@ def request_reconstruction(db: Session, user_id: uuid.UUID, item_id: uuid.UUID) 
     return job
 
 
+def ensure_crop(db: Session, storage: Storage, record: CaptureRecord) -> bytes:
+    """The capture's crop. Deleting its garment deletes that file; it is cut
+    again from the original photo (which is kept) when needed."""
+    crop = record.extracted_fields["crop"]
+    try:
+        return storage.get(crop["object_key"])
+    except FileNotFoundError:  # both storage backends raise this for a missing key
+        pass
+    upload = db.scalar(
+        select(MediaUpload).where(
+            MediaUpload.user_id == record.user_id,
+            MediaUpload.id == uuid.UUID(record.source_reference),
+        )
+    )
+    if upload is None:
+        raise not_found("Photo")
+    b = record.extracted_fields["garment"]["bbox"]
+    data, _, _ = images.crop_normalised(
+        storage.get(upload.object_key), b["x"], b["y"], b["w"], b["h"]
+    )
+    storage.put(crop["object_key"], data)
+    return data
+
+
+def reopen_removed(
+    db: Session, storage: Storage, user_id: uuid.UUID, upload_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Garments from this photo that were added and later deleted go back to
+    PENDING, so they can be added again. Garments still in the wardrobe stay
+    as they are (no duplicates); ones the owner said weren't theirs stay so."""
+    records = list(
+        db.scalars(
+            _captures_query(user_id).where(
+                CaptureRecord.source_reference == str(upload_id),
+                CaptureRecord.review_status == "CONFIRMED",
+            )
+        )
+    )
+    ids = [r.extracted_fields.get("wardrobe_item_id") for r in records]
+    alive = {
+        str(i)
+        for i in db.scalars(
+            select(WardrobeItem.id).where(
+                WardrobeItem.user_id == user_id,
+                WardrobeItem.id.in_([uuid.UUID(x) for x in ids if x]),
+            )
+        )
+    }
+    reopened = []
+    for record in records:
+        fields = record.extracted_fields or {}
+        if str(fields.get("wardrobe_item_id")) in alive:
+            continue
+        ensure_crop(db, storage, record)
+        kept = {k: v for k, v in fields.items() if k not in ("wardrobe_item_id", "restored")}
+        # Deleted before this note existed: remember at least which garment it was.
+        kept.setdefault("removed_item", {"item_id": fields.get("wardrobe_item_id")})
+        record.extracted_fields = kept
+        record.review_status = "PENDING"
+        reopened.append(record.id)
+    db.flush()
+    return reopened
+
+
 def reject_capture(db: Session, user_id: uuid.UUID, capture_id: uuid.UUID) -> CaptureRecord:
     record = get_capture(db, user_id, capture_id)
     _require_pending(record)
@@ -366,6 +452,8 @@ def annotate(
     - `duplicate_of`: for pending captures, an owned garment that looks like
       the same thing (same category and colour family, similar name), so
       Mylo can ask "you may already have this".
+    - `previously_removed`: a pending capture whose garment was added, then
+      deleted, and is now offered back (the photo was sent again).
     """
     from mylo_api.assistant.colours import garment_colour
     from mylo_api.intelligence.fidelity import delta_e_2000, hex_to_lab
@@ -383,7 +471,15 @@ def annotate(
     out: dict[uuid.UUID, dict] = {}
     for r in records:
         f = r.extracted_fields or {}
-        info: dict = {"in_wardrobe": None, "duplicate_of": None}
+        info: dict = {
+            "in_wardrobe": None,
+            "duplicate_of": None,
+            "previously_removed": r.review_status == "PENDING" and bool(f.get("removed_item")),
+            "previous": None,
+        }
+        before = f.get("removed_item") or {}
+        if info["previously_removed"] and before.get("title"):
+            info["previous"] = {"title": before["title"], "category_id": before.get("category_id")}
         if r.review_status == "CONFIRMED":
             info["in_wardrobe"] = str(f.get("wardrobe_item_id")) in by_id
         elif r.review_status == "PENDING":

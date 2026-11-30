@@ -21,6 +21,8 @@ from capture_helpers import FakeTextEmbedder  # noqa: E402
 from mylo_api.assistant.model import AssistantOutcome  # noqa: E402
 from mylo_api.assistant.routes import assistant_model_dep  # noqa: E402
 from mylo_api.config import get_settings  # noqa: E402
+from mylo_api.guide.model import GuideOutcome, knowledge  # noqa: E402
+from mylo_api.guide.routes import guide_model_dep  # noqa: E402
 from mylo_api.main import app  # noqa: E402
 from mylo_api.receipts.model import ReceiptLine, ReceiptOutcome, ReceiptReading  # noqa: E402
 from mylo_api.receipts.routes import receipt_reader_dep  # noqa: E402
@@ -102,10 +104,39 @@ class FakeReader:
         return ReceiptOutcome(reading=reading, model="dev-receipts")
 
 
+class RuleGuide:
+    """Answers from the guide's own knowledge file: the section whose words
+    best match the question, trimmed. Real answers come from the model."""
+
+    def respond(self, *, mode, history):
+        sections = re.split(r"\n(?=#{2,3} )", knowledge(mode))[1:]
+        stems = {w[:6] for w in re.findall(r"[a-z]{4,}", history[-1]["content"].lower())}
+        stems -= {"what", "does", "work", "mylo", "how", "about"}
+
+        def score(sec: str) -> int:
+            head = sec.splitlines()[0].lower()
+            return sum(5 * (st in head) + sec.lower().count(st) for st in stems)
+
+        best = max(sections, key=score)
+        body = [ln for ln in best.splitlines()[1:] if not ln.startswith(("|", "```"))]
+        # Unwrap the file's hard line breaks so bullets read as one line each.
+        text = re.sub(r"\n(?![-\d]|\n)\s*", " ", "\n".join(body).strip())
+        reply = text[:700].rsplit("\n", 1)[0] if len(text) > 700 else text
+        nxt = (
+            ["What's coming soon?", "How do I add my clothes?"]
+            if mode == "home"
+            else ["How does garment analysis work?", "What was Parth's role?"]
+        )
+        return GuideOutcome(
+            reply=reply or "I don't have notes on that.", suggestions=nxt, model="stand-in"
+        )
+
+
 if __name__ == "__main__":
     if get_settings().environment == "production":
         sys.exit("fake_api.py is for development only.")
     app.dependency_overrides[assistant_model_dep] = lambda: RuleModel()
     app.dependency_overrides[text_embedder_dep] = lambda: FakeTextEmbedder()
     app.dependency_overrides[receipt_reader_dep] = lambda: FakeReader()
+    app.dependency_overrides[guide_model_dep] = lambda: RuleGuide()
     uvicorn.run(app, host="127.0.0.1", port=8001)

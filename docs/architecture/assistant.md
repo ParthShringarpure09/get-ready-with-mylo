@@ -4,7 +4,7 @@
 **Code:** `apps/api/src/mylo_api/assistant/`, `apps/web/src/components/Assistant.tsx`
 **Migration:** `apps/api/alembic/versions/e5a1c3f7b9d2_assistant_chat_operation.py`
 
-A chat panel in the bottom-right corner of every signed-in page. It answers questions about what the user owns ("Do I have a black T-shirt?") and shows the garments as picture cards. Styling advice (what to wear, what goes together) is out of scope until Mylo styling exists; the assistant says so.
+A chat panel in the bottom-right corner of every signed-in page except the homepage, where Mylo is a guide to the platform instead (`guide.md`). It answers questions about what the user owns ("Do I have a black T-shirt?") and shows the garments as picture cards. Styling advice (what to wear, what goes together) is out of scope until Mylo styling exists; the assistant says so.
 
 ## Change record (database design change control)
 

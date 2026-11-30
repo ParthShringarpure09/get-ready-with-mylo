@@ -115,6 +115,12 @@ class Settings(BaseSettings):
     openai_chat_model: str | None = "gpt-6-luna"
     assistant_messages_per_user_per_day: int = 50
 
+    # --- Homepage guide chat (about Mylo itself; no wardrobe access) ------
+    # Empty = the chat model. Answers come from a fixed knowledge file sent
+    # with each question (about 4-5k tokens in "For employers" mode).
+    openai_guide_model: str | None = None
+    guide_messages_per_user_per_day: int = 40
+
     # --- Receipts (add garments from a receipt photo) --------------------
     # Empty = the vision model. Receipts are mostly text, so a cheap tier works.
     openai_receipt_model: str | None = None
@@ -134,6 +140,7 @@ class Settings(BaseSettings):
     ai_cost_text_embedding_usd: float = 0.0001
     ai_cost_assistant_message_usd: float = 0.003
     ai_cost_receipt_reading_usd: float = 0.02
+    ai_cost_guide_message_usd: float = 0.005
     # How long a job waits before re-checking the budget.
     ai_budget_retry_seconds: int = 3600
 

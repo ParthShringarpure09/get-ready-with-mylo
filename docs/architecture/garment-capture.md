@@ -41,14 +41,31 @@ Attributes and descriptions are never re-derived from the generated image: the o
 - Items with `visibility` of `partial` or `minimal`, or cut off by the frame, are kept but flagged `needs_better_photo`. `partial` was added after the first live run, where a mostly hidden waistcoat came back as `partial`.
 - Prompt v2 (after the first live run, which counted one visible button for both the jacket and the waistcoat): each visible detail belongs to exactly one garment; if that's unclear, mark it `unknown` on both.
 - Each found garment has a full `name` and a `short_name` (2–4 words, colour first: "Navy pinstripe blazer"; analysis prompt v5, schema v3). Confirming without a title uses the short name; older captures fall back to `name`.
-- Capture responses carry live state for review screens and Mylo: `in_wardrobe` (a confirmed capture's garment still exists) and `duplicate_of` (a pending capture looks like an owned garment: same category and colour family, and a similar name or a colour within ΔE 8).
+- Capture responses carry live state for review screens and Mylo: `in_wardrobe` (a confirmed capture's garment still exists), `duplicate_of` (a pending capture looks like an owned garment: same category and colour family, and a similar name or a colour within ΔE 8), and `previously_removed` with `previous` (see below).
+
+## Deleted garments and the same photo again (30 Nov 2026)
+
+Re-uploading a photo reuses its analysis (no second model call). Before this fix, its garments stayed `CONFIRMED` forever, so ones deleted since could only show as "Removed" and could never be added again; their crop file was deleted too, so the card's picture broke.
+
+Now each garment from a photo is in one of three states, decided from the database:
+
+| State | When the photo is sent again |
+| --- | --- |
+| **Active** (confirmed, item exists) | Reported as already in the wardrobe; never offered twice |
+| **Deleted** (confirmed, item gone) | Capture goes back to `PENDING` with `previously_removed: true`, offered back ("Add back") |
+| **New** (pending) or **not mine** (rejected) | Unchanged |
+
+- Deleting an item from a photo writes `extracted_fields.removed_item` on its capture: the owner's title, category and corrections. Confirming the reopened capture without new values restores those (`previous` in the API lets the Review page pre-fill them). Garments deleted before this note existed are still offered back, with the photo's own details.
+- The crop is re-cut from the kept original photo when missing (`ensure_crop`), for the capture image and on confirm. The deletion policy is unchanged: deleting a garment still deletes its files; the product image is generated again on restore, within the usual limits.
+- The similar-garment check still runs on reopened captures, so a garment re-added by hand meanwhile is flagged "You may already have this".
+- Tests: `tests/test_capture_flow.py` (`test_deleted_garments_can_be_added_back_from_the_same_photo` and three more); browser: `apps/web/e2e/guide_test.py` step 4.
 - In wardrobe items, `attributes.ai` (model output) and `attributes.user` (corrections) are stored separately. `attributes.provenance` records the model, prompt version, schema version, job, upload and capture ids.
 
 ## API
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/uploads` | Multipart `file`. JPEG, PNG, WebP or HEIC (iPhone), checked by content. 15 MB / 40 MP limits. Needs `settings.ai_processing_consent = true` on the profile. 20 uploads per user per day. The same photo twice returns the existing job (`duplicate: true`). |
+| POST | `/uploads` | Multipart `file`. JPEG, PNG, WebP or HEIC (iPhone), checked by content. 15 MB / 40 MP limits. Needs `settings.ai_processing_consent = true` on the profile. 20 uploads per user per day. The same photo twice returns the existing job (`duplicate: true`) and reopens its garments that were deleted since. |
 | GET | `/uploads/{id}/image` | The stored original (metadata stripped) |
 | GET | `/jobs/{id}` | `status`, `attempts`, `last_error`, `capture_record_ids` |
 | GET | `/captures` | Filters: `review_status`, `upload_id` |

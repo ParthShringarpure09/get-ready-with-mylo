@@ -189,14 +189,17 @@ const HELLO_CLOSED = "mylo-hello-closed";
  * chat is closed, the card tells you. Otherwise he's a small round button.
  */
 export function MyloGreeting() {
-  const { open, setOpen, notice, clearNotice, processing } = useMylo();
+  const { open, setOpen, notice, clearNotice, processing, openWardrobeChat } = useMylo();
   const name = useFirstName();
-  // The homepage's big Mylo already says hello; no second greeting there.
+  // On the homepage, Mylo is the guide: on wide screens it opens by itself
+  // (see GuidePanel); on phones this card says hello instead.
   const onHome = usePathname() === "/";
   const [hello, setHello] = useState(false);
   const [ready, setReady] = useState(false);
+  const [wide, setWide] = useState(true);
 
   useEffect(() => {
+    setWide(window.matchMedia("(min-width: 1024px)").matches);
     let closed = false;
     try { closed = sessionStorage.getItem(HELLO_CLOSED) === "1"; } catch { /* private mode */ }
     if (closed) { setReady(true); return; }
@@ -211,15 +214,20 @@ export function MyloGreeting() {
   };
 
   if (open || !ready) return null;
-  if ((hello && !onHome) || notice) {
+  if ((hello && (!onHome || !wide)) || notice) {
+    const homeHello = onHome && !notice;
     return (
       <div className="my-greet" role="status">
         <div className="my-greet-inner">
           <img className="my-greet-fig" src="/mylo/mylo-sm.webp" alt="" />
           <div className="my-greet-text">
-            {notice ? <b>{notice}</b> : <><b>Hi{name ? ` ${name}` : ""}! <span aria-hidden="true">👋</span></b><span>Add clothes or ask me anything.</span></>}
+            {notice ? <b>{notice}</b> : homeHello
+              ? <><b>Hey! I&apos;m Mylo <span aria-hidden="true">👋</span></b><span>Ask me anything about Mylo.</span></>
+              : <><b>Hi{name ? ` ${name}` : ""}! <span aria-hidden="true">👋</span></b><span>Add clothes or ask me anything.</span></>}
           </div>
-          <button className="my-greet-go" onClick={() => { closeHello(); setOpen(true); }}>{notice ? "Open" : "Ask Mylo"}</button>
+          <button className="my-greet-go" onClick={() => { closeHello(); if (notice) openWardrobeChat(); else setOpen(true); }}>
+            {notice ? "Open" : homeHello ? "Chat" : "Ask Mylo"}
+          </button>
           <button className="my-greet-x" onClick={closeHello} aria-label="Hide"><Close size={14} /></button>
         </div>
       </div>
@@ -227,7 +235,7 @@ export function MyloGreeting() {
   }
   return (
     <button className="my-fab" onClick={() => setOpen(true)} aria-label="Ask Mylo">
-      <span className="my-fab-tip">{processing ? "Working on your photos…" : "Ask Mylo"}</span>
+      <span className="my-fab-tip">{processing ? "Working on your photos…" : onHome ? "Ask me about Mylo" : "Ask Mylo"}</span>
       <span className="my-fab-ring">
         <img src="/mylo/mylo-bust.webp" alt="" />
         {processing && <span className="my-fab-busy" aria-hidden="true" />}

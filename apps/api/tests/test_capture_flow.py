@@ -375,3 +375,140 @@ def test_photo_with_nothing_found_is_analysed_again(api, storage, run_worker) ->
     run_worker(analyzer)
     assert analyzer.calls == 1
     assert len(me.client.get(f"{API}/jobs/{second['job_id']}").json()["capture_record_ids"]) == 3
+
+
+# --- the same photo after its garments were deleted --------------------------
+
+
+def _by_name(me, upload_id):
+    captures = me.client.get(f"{API}/captures", params={"upload_id": upload_id}).json()
+    return {c["garment"]["name"]: c for c in captures}
+
+
+def test_deleted_garments_can_be_added_back_from_the_same_photo(api, storage, run_worker) -> None:
+    me = consenting(api)
+    photo = make_photo(seed=11)
+    first = upload(me, photo).json()
+    analyzer = FakeAnalyzer()
+    run_worker(analyzer)
+    caps = _by_name(me, first["upload_id"])
+    tie, jacket = caps["Champagne silk tie"], caps["Navy pinstripe suit jacket"]
+
+    # Add both; the owner renames the tie and corrects its colour, then deletes it.
+    tie_item = me.client.post(
+        f"{API}/captures/{tie['id']}/confirm",
+        json={"corrections": {"primary_colour": {"name": "blush", "basis": "user"}}},
+    ).json()
+    jacket_item = me.client.post(f"{API}/captures/{jacket['id']}/confirm", json={}).json()
+    r = me.client.patch(f"{API}/wardrobe/items/{tie_item['id']}", json={"title": "Wedding tie"})
+    assert r.status_code == 200, r.text
+    assert me.client.delete(f"{API}/wardrobe/items/{tie_item['id']}").status_code == 204
+    # The card for the removed garment still has its picture.
+    assert me.client.get(f"{API}/captures/{tie['id']}/image").status_code == 200
+
+    # Same photo again: no new analysis, same job...
+    again = upload(me, photo).json()
+    assert again["duplicate"] is True and again["job_id"] == first["job_id"]
+    run_worker(analyzer)
+    assert analyzer.calls == 1  # not analysed (or paid for) again
+
+    caps = _by_name(me, first["upload_id"])
+    # ...the deleted tie is offered back, the jacket still in the wardrobe is
+    # not offered twice, and the never-added waistcoat is unchanged.
+    assert caps["Champagne silk tie"]["review_status"] == "PENDING"
+    assert caps["Champagne silk tie"]["previously_removed"] is True
+    assert caps["Champagne silk tie"]["wardrobe_item_id"] is None
+    assert caps["Champagne silk tie"]["previous"]["title"] == "Wedding tie"
+    assert caps["Navy pinstripe suit jacket"]["review_status"] == "CONFIRMED"
+    assert caps["Navy pinstripe suit jacket"]["in_wardrobe"] is True
+    assert caps["Navy pinstripe waistcoat"]["review_status"] == "PENDING"
+    assert caps["Navy pinstripe waistcoat"]["previously_removed"] is False
+
+    # Added back as the owner left it: their name, category and corrections.
+    r = me.client.post(f"{API}/captures/{tie['id']}/confirm", json={})
+    assert r.status_code == 201, r.text
+    back = r.json()
+    assert back["id"] != tie_item["id"]
+    assert back["title"] == "Wedding tie"
+    assert back["category_id"] == tie_item["category_id"]
+    assert back["attributes"]["user"]["primary_colour"]["name"] == "blush"
+    assert back["attributes"]["ai"]["name"] == "Champagne silk tie"
+    assert me.client.get(f"{API}/wardrobe/items/{back['id']}/image").status_code == 200
+    assert _by_name(me, first["upload_id"])["Champagne silk tie"]["in_wardrobe"] is True
+
+    # Wardrobe: tie and jacket once each.
+    items = me.client.get(f"{API}/wardrobe/items").json()["items"]
+    assert sorted(i["id"] for i in items) == sorted([back["id"], jacket_item["id"]])
+
+    # Sending the photo a third time changes nothing: both are in the wardrobe.
+    upload(me, photo)
+    caps = _by_name(me, first["upload_id"])
+    assert caps["Champagne silk tie"]["review_status"] == "CONFIRMED"
+    assert caps["Navy pinstripe suit jacket"]["review_status"] == "CONFIRMED"
+
+
+def test_garments_marked_not_mine_stay_so_when_the_photo_is_sent_again(
+    api, storage, run_worker
+) -> None:
+    me = consenting(api)
+    photo = make_photo(seed=12)
+    first = upload(me, photo).json()
+    run_worker()
+    tie = _by_name(me, first["upload_id"])["Champagne silk tie"]
+    me.client.post(f"{API}/captures/{tie['id']}/reject")
+    upload(me, photo)
+    assert _by_name(me, first["upload_id"])["Champagne silk tie"]["review_status"] == "REJECTED"
+
+
+def test_garment_added_back_is_flagged_if_a_similar_one_is_now_owned(
+    api, storage, run_worker
+) -> None:
+    me = consenting(api)
+    photo = make_photo(seed=13)
+    first = upload(me, photo).json()
+    run_worker()
+    tie = _by_name(me, first["upload_id"])["Champagne silk tie"]
+    item = me.client.post(f"{API}/captures/{tie['id']}/confirm", json={}).json()
+    me.client.delete(f"{API}/wardrobe/items/{item['id']}")
+    # Meanwhile the owner added the same tie by hand.
+    r = me.client.post(
+        f"{API}/wardrobe/items",
+        json={
+            "title": "Champagne silk tie",
+            "category_id": item["category_id"],
+            "attributes": {"ai": {"primary_colour": {"name": "champagne", "hex": "#e6d3b3"}}},
+        },
+    )
+    assert r.status_code == 201, r.text
+    upload(me, photo)
+    back = _by_name(me, first["upload_id"])["Champagne silk tie"]
+    assert back["review_status"] == "PENDING" and back["previously_removed"] is True
+    assert back["duplicate_of"] and back["duplicate_of"]["title"] == "Champagne silk tie"
+
+
+def test_garment_deleted_before_the_fix_is_offered_back_with_its_details(
+    api, storage, run_worker, test_db_engine
+) -> None:
+    """Deleted before deletions left a note on the capture: still offered back,
+    with the photo's own details, and its picture is cut again."""
+    me = consenting(api)
+    photo = make_photo(seed=14)
+    first = upload(me, photo).json()
+    run_worker()
+    tie = _by_name(me, first["upload_id"])["Champagne silk tie"]
+    item = me.client.post(f"{API}/captures/{tie['id']}/confirm", json={}).json()
+    me.client.delete(f"{API}/wardrobe/items/{item['id']}")
+    with Session(test_db_engine) as db:  # what older deletions left behind
+        db.execute(
+            text(
+                "UPDATE app.capture_records"
+                " SET extracted_fields = extracted_fields - 'removed_item' WHERE id = :id"
+            ),
+            {"id": tie["id"]},
+        )
+        db.commit()
+    upload(me, photo)
+    back = _by_name(me, first["upload_id"])["Champagne silk tie"]
+    assert back["previously_removed"] is True
+    r = me.client.post(f"{API}/captures/{tie['id']}/confirm", json={})
+    assert r.status_code == 201 and r.json()["title"] == "Champagne silk tie"

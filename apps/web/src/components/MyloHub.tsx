@@ -8,6 +8,7 @@
 // exists, and every change anywhere fires `notifyWardrobeChanged`, which
 // makes the conversation and the wardrobe grid re-read.
 
+import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError, Category, Item, Job, json } from "@/lib/api";
 import { notifyWardrobeChanged, onWardrobeChanged } from "@/lib/events";
@@ -81,6 +82,8 @@ interface Hub {
   processing: boolean;
   notice: string | null;
   clearNotice: () => void;
+  /** Open the wardrobe chat (from the homepage: on the Wardrobe page). */
+  openWardrobeChat: () => void;
 }
 
 const HubContext = createContext<Hub | null>(null);
@@ -176,6 +179,27 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
   const consented = me?.profile?.settings?.ai_processing_consent === true;
 
   const setOpen = useCallback((o: boolean) => { setOpenState(o); if (o) setNotice(null); }, []);
+
+  // The homepage's Mylo is the guide, not this chat. Wardrobe work started
+  // there (adding photos, a receipt, review) carries on on the Wardrobe page.
+  const router = useRouter();
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
+  const keepOpen = useRef(false);
+  const openWardrobeChat = useCallback(() => {
+    if (pathRef.current === "/") { keepOpen.current = true; router.push("/wardrobe"); }
+    setOpen(true);
+  }, [router, setOpen]);
+  // Moving between the homepage (guide) and the rest (wardrobe chat) closes
+  // whichever was open, unless the move was to continue wardrobe work.
+  const wasHome = useRef(pathname === "/");
+  useEffect(() => {
+    const isHome = pathname === "/";
+    if (isHome !== wasHome.current && !keepOpen.current) setOpenState(false);
+    keepOpen.current = false;
+    wasHome.current = isHome;
+  }, [pathname]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -297,7 +321,7 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
   const uploadPhotos = useCallback(async (picked: File[]) => {
     const files = picked.slice(0, MAX_PHOTOS);
     if (!files.length) return;
-    setOpen(true);
+    openWardrobeChat();
     const thumbs = await Promise.all(files.map((f) => thumbnail(f)));
     const [, cardId] = push(
       { role: "user", content: files.length === 1 ? "Add this photo" : `Add these ${files.length} photos`, images: thumbs.filter(Boolean) as string[] },
@@ -319,25 +343,25 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
         setUploading((n) => n - 1);
       }
     }
-  }, [consented, giveConsent, patchPhoto, push, setOpen]);
+  }, [consented, giveConsent, patchPhoto, push, openWardrobeChat]);
 
   const pickPhoto = useCallback(() => {
     if (!consented) {
-      setOpen(true);
+      openWardrobeChat();
       push({ role: "assistant", content: "", card: { kind: "consent", next: "photo" } });
       return;
     }
     photoInput.current?.click();
-  }, [consented, push, setOpen]);
+  }, [consented, push, openWardrobeChat]);
 
   const pickReceipt = useCallback(() => {
     if (!consented) {
-      setOpen(true);
+      openWardrobeChat();
       push({ role: "assistant", content: "", card: { kind: "consent", next: "receipt" } });
       return;
     }
     receiptInput.current?.click();
-  }, [consented, push, setOpen]);
+  }, [consented, push, openWardrobeChat]);
 
   const agree = useCallback((next: "photo" | "receipt", msgId: string) => {
     // Open the file picker first, while the click still counts as the user's.
@@ -347,7 +371,7 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
   }, [giveConsent, patchCard]);
 
   const onReceipt = useCallback(async (file: File) => {
-    setOpen(true);
+    openWardrobeChat();
     const image = await thumbnail(file);
     const [, cardId] = push(
       { role: "user", content: "Add this receipt", images: image ? [image] : undefined },
@@ -363,12 +387,12 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
       const msg = e instanceof ApiError && e.status !== 500 ? e.message : "I couldn't read that receipt. Try again.";
       patchCard(cardId, { state: "error", error: msg });
     }
-  }, [consented, giveConsent, patchCard, push, setOpen]);
+  }, [consented, giveConsent, patchCard, push, openWardrobeChat]);
 
   const showReview = useCallback(() => {
-    setOpen(true);
+    openWardrobeChat();
     push({ role: "user", content: "Review my garments" }, { role: "assistant", content: "", card: { kind: "review" } });
-  }, [push, setOpen]);
+  }, [push, openWardrobeChat]);
 
   /* ---- chat ---- */
 
@@ -430,7 +454,7 @@ export function MyloProvider({ children }: { children: React.ReactNode }) {
     <HubContext.Provider value={{
       open, setOpen, messages, busy, send, retry, reset, patchCard, pickPhoto, pickReceipt, showReview,
       uploadPhotos, agree, dialog, setDialog, categories, pending, items, jobs, processing,
-      notice, clearNotice: () => setNotice(null),
+      notice, clearNotice: () => setNotice(null), openWardrobeChat,
     }}>
       {children}
       <input ref={photoInput} type="file" hidden multiple data-testid="mylo-photo-input"

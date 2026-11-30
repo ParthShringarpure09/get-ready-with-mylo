@@ -114,6 +114,8 @@ export interface Capture {
   wardrobe_item_id: string | null;
   in_wardrobe: boolean | null; // live: false once the garment was deleted
   duplicate_of: { id: string; title: string } | null;
+  previously_removed: boolean; // pending again: deleted earlier, offered back
+  previous: { title: string; category_id: string | null } | null; // how the owner had it
   created_at: string;
 }
 

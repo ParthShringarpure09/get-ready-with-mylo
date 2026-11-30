@@ -7,6 +7,7 @@ import { MyloAvatar, MyloGreeting, MyloPanel, MyloProvider, useMylo } from "./As
 import { Hanger, Home, Plus, User } from "./Icons";
 import { isCurrent, TopNav } from "./TopNav";
 import { WardrobeDialogs } from "./WardrobeDialogs";
+import { GuidePanel } from "./guide/GuidePanel";
 
 function Frame({ children }: { children: React.ReactNode }) {
   const { me } = useSession();
@@ -34,7 +35,8 @@ function Frame({ children }: { children: React.ReactNode }) {
         <Link href="/account" aria-current={current("/account")}><User size={22} />You</Link>
       </nav>
 
-      <MyloPanel />
+      {/* The homepage has its own Mylo (a guide to the platform); the wardrobe chat is everywhere else. */}
+      {path === "/" ? <GuidePanel /> : <MyloPanel />}
       <MyloGreeting />
       <WardrobeDialogs />
     </>

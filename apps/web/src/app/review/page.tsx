@@ -12,8 +12,11 @@ function CaptureCard({
 }: { capture: Capture; categories: Category[]; onDone: (msg: string) => void }) {
   const g = capture.garment;
   const aiCategory = categories.find((c) => c.is_leaf && c.name === g.category);
-  const [title, setTitle] = useState(g.short_name || g.name);
-  const [categoryId, setCategoryId] = useState(aiCategory?.id ?? "");
+  // Added back after being deleted: start from how the owner had it.
+  const prev = capture.previous;
+  const prevCategory = categories.find((c) => c.is_leaf && c.id === prev?.category_id);
+  const [title, setTitle] = useState(prev?.title || g.short_name || g.name);
+  const [categoryId, setCategoryId] = useState(prevCategory?.id ?? aiCategory?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +45,9 @@ function CaptureCard({
     <article className="panel review" aria-label={g.name}>
       <img className="review-img" src={`${API}/captures/${capture.id}/image`} alt={`Crop of ${g.name} from your photo`} />
       <div className="stack">
+        {capture.previously_removed && (
+          <p className="muted small" style={{ margin: 0 }}>You removed this earlier. Add it back, or discard it.</p>
+        )}
         {capture.needs_better_photo ? (
           <p className="notice warn" style={{ margin: 0 }}>
             Mostly hidden in this photo, so no product image will be made automatically. Details below may be
@@ -74,7 +80,9 @@ function CaptureCard({
         <Attributes ai={g} />
         {error && <p className="notice error" role="alert">{error}</p>}
         <div className="row">
-          <button onClick={() => act("confirm")} disabled={busy || !categoryId || !title.trim()}>Add to wardrobe</button>
+          <button onClick={() => act("confirm")} disabled={busy || !categoryId || !title.trim()}>
+            {capture.previously_removed ? "Add back to wardrobe" : "Add to wardrobe"}
+          </button>
           <button className="secondary" onClick={() => act("reject")} disabled={busy}>Discard</button>
           <span className="spacer" />
         </div>
