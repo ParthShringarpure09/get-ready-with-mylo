@@ -34,7 +34,20 @@ def list_items(
     cursor: str | None = None,
     category_id: uuid.UUID | None = None,
     availability_status: Availability | None = None,
+    ids: str | None = Query(
+        default=None, description="Comma-separated garment ids: which of these still exist"
+    ),
 ) -> Any:
+    if ids is not None:
+        # Live check for screens that show garments from earlier (Mylo's chat).
+        wanted = []
+        for raw in ids.split(",")[:100]:
+            try:
+                wanted.append(uuid.UUID(raw.strip()))
+            except ValueError:
+                continue
+        found = service.items_by_ids(db, auth.user.id, wanted)
+        return ItemPage(items=[ItemOut.model_validate(i) for i in found], next_cursor=None)
     items, next_cursor = service.list_items(
         db,
         auth.user.id,

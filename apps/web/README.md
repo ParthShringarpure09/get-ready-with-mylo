@@ -28,19 +28,46 @@ first-party and no CORS setup is needed.
 
 ## Screens
 
+Mylo is the main way to manage the wardrobe: a compact chat that floats on the
+right of every page (avatar, "Online", message box at the bottom). It opens
+from the corner, from **Ask Mylo** in the sidebar, or with ⌘K / Ctrl+K, and
+keeps the conversation (for the browser session) when it's closed.
+
 | Path | What it does |
 | --- | --- |
-| `/login` | Sign in or create an account (Mylo on the card) |
-| `/home` | **The main screen: Mylo.** Ask about your wardrobe, or use the four actions, which run inside the conversation: **Add photo** (consent once, upload, Mylo lists the garments found, add or discard each), **Add receipt** (Mylo reads the clothes off a receipt photo or screenshot; tick and add; the receipt isn't kept), **Basic wardrobe** (a Men / Women / Mix starter set to tick), **Review** (anything waiting from earlier photos). Each card ends with the next useful step. Typing "add photo", "review" or "basics" runs the action. The conversation lasts for the browser session |
-| `/wardrobe` | Grid of garments (generated image when its colour check passed, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability; add by hand |
-| `/wardrobe/[id]` | Your photo or the generated image (always labelled, with the colour check); rename; availability; regenerate; delete |
-| `/basics` | The full basic wardrobe: every piece and colour, Men / Women / Mix (remembered on your profile), starter set |
-| `/upload`, `/review` | Full-page versions of Add photo and Review, for editing names and categories in detail |
+| `/login` | Sign in or create an account (Mylo on the card); lands on the Wardrobe |
+| `/wardrobe` | The garment grid (generated image when its colour check passed, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
+| `/wardrobe/[id]` | Your photo or the generated image (labelled); rename; availability; regenerate; delete |
+| `/review` | Full-page review, for editing a found garment's name and category in detail |
 | `/account` | Your name (Mylo uses it to say hello); download all your data (zip); delete your account |
-| Every other page | Mylo in the bottom-right corner opens the same conversation as a pop-up (⌘K / Ctrl+K) |
 
-Navigation: the sidebar has Home and Wardrobe, plus a "Coming soon" section for
-features to come (Outfits). On phones: Home, Wardrobe, + (add photo), Review, You.
+**Add photo** opens a small pop-up: choose or drop up to 10 photos, then
+submit. The pop-up closes at once; uploading and analysis carry on in the
+background and Mylo reports in the chat: "I've received your photos!",
+progress per photo (with the reason if one fails), then "I found two garments
+in your photo. Are both yours?" with a card per garment (picture, short name,
+category, Add / Not mine, and "you may already have this" when a similar
+garment is in the wardrobe). Statuses come from the API: a garment shows as
+added only once it's saved, and as removed if it's later deleted.
+
+**Add basics** opens a pop-up of everyday pieces with short names (White shirt,
+Blue jeans, Hoodie) and colour dots, a Men / Women / Mix switch (remembered on
+the profile) and "Pick a starter set".
+
+**In the chat**, besides questions ("Do I own a black shirt?", "How many
+trousers do I have?", "Find my winter clothes"), Mylo can change a garment's
+name, colour, category or availability (saved, then read back before he
+answers) and offer to remove garments (only after you tap Remove; then he
+checks they're gone). Quick actions under the conversation: Add photos, Add
+receipt (Mylo reads the clothes off a receipt; nothing is kept), Review.
+
+**One source of truth:** any change (pop-up, chat, garment page) fires a
+"wardrobe changed" signal; the grid and every garment the conversation shows
+re-read from the API, so a deleted garment can't linger as "Added".
+
+Navigation: the sidebar has Wardrobe, Ask Mylo and a "Coming soon" section for
+features to come (Outfits). On phones: Wardrobe, + (add photos), Mylo, You.
+No AI model or provider names appear in the app.
 
 ## Test without spending on OpenAI
 
@@ -59,7 +86,7 @@ Then, from `apps/web`:
 
 ```bash
 export MYLO_E2E_PHOTO=../../openai-garment-intelligence/data/input/formalwear_test.jpeg
-uv run --project ../api --with playwright python e2e/home_test.py    # Home and Mylo's actions
+uv run --project ../api --with playwright python e2e/mylo_test.py    # pop-ups and Mylo
 uv run --project ../api --with playwright python e2e/smoke_test.py   # the full pages, export, delete
 ```
 

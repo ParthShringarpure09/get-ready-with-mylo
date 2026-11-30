@@ -29,7 +29,7 @@ export default function LoginPage() {
       }
       await api("/auth/login", { method: "POST", body: json({ email, password }) });
       await refresh();
-      router.replace("/home");
+      router.replace("/wardrobe");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't reach the Mylo API. Is it running?");
     } finally {

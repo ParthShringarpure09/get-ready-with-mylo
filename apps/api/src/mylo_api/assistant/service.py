@@ -41,6 +41,10 @@ class Turn:
     reply: str
     garments: list[WardrobeItem]
     model: str
+    # Garments Mylo asked to remove: shown with Remove / Keep, deleted only
+    # when the user taps Remove (through the normal delete endpoint).
+    pending_removal: list[WardrobeItem]
+    wardrobe_changed: bool
 
 
 def _owned(db: Session, user_id: uuid.UUID, ids: list[str]) -> list[WardrobeItem]:
@@ -123,4 +127,12 @@ def chat(
             **outcome.usage,
         },
     )
-    return Turn(reply=outcome.reply, garments=garments, model=outcome.model)
+    pending = _owned(db, user_id, ctx.pending_removal)
+    shown = [g for g in garments if str(g.id) not in set(ctx.pending_removal)]
+    return Turn(
+        reply=outcome.reply,
+        garments=shown,
+        model=outcome.model,
+        pending_removal=pending,
+        wardrobe_changed=ctx.changed,
+    )

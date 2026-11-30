@@ -3,7 +3,7 @@
 import type { Attr, Garment } from "@/lib/api";
 
 // Shows garment facts with where each came from, so guesses never read as facts.
-const BASIS_LABEL = { observed: "seen in photo", inferred: "AI guess", unknown: "" } as const;
+const BASIS_LABEL = { observed: "seen in photo", inferred: "Mylo's guess", unknown: "" } as const;
 
 const FIELDS: [keyof Garment, string][] = [
   ["pattern", "Pattern"],

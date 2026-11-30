@@ -28,6 +28,7 @@ def _attr(value, basis="observed"):
 def _garment(name, category, bbox, visibility="full", **extra):
     g = {
         "name": name,
+        "short_name": extra.pop("short_name", name),
         "category": category,
         "is_accessory": category == "Ties",
         "is_main_subject": True,

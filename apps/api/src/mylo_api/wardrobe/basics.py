@@ -55,7 +55,7 @@ def _c(key: str, name: str, hex_: str) -> Colour:
 
 WHITE = _c("white", "white", "#f6f6f3")
 BLACK = _c("black", "black", "#1f1f22")
-GREY = _c("grey", "grey marl", "#a7a9ac")
+GREY = _c("grey", "grey", "#a7a9ac")
 CHARCOAL = _c("charcoal", "charcoal", "#3d3f44")
 NAVY = _c("navy", "navy", "#1f2a44")
 OLIVE = _c("olive", "olive", "#5f6347")
@@ -64,10 +64,10 @@ CREAM = _c("cream", "cream", "#eee6d3")
 CAMEL = _c("camel", "camel", "#b98b5a")
 BROWN = _c("brown", "brown", "#6b4428")
 LIGHT_BLUE = _c("light-blue", "light blue", "#a9c4e2")
-MID_BLUE = _c("mid-blue", "mid blue", "#5b7fa8")
-INDIGO = _c("indigo", "dark indigo", "#26334f")
-WASHED_BLACK = _c("black", "washed black", "#2b2b2e")
-BLUSH = _c("blush", "blush pink", "#e9c6c3")
+MID_BLUE = _c("mid-blue", "blue", "#5b7fa8")
+INDIGO = _c("indigo", "dark blue", "#26334f")
+WASHED_BLACK = _c("black", "black", "#2b2b2e")
+BLUSH = _c("blush", "pink", "#e9c6c3")
 CHAMPAGNE = _c("champagne", "champagne", "#e3d0b3")
 TAN = _c("tan", "tan", "#a8784a")
 
@@ -84,37 +84,37 @@ CATALOGUE: tuple[Basic, ...] = (
           ("evenings out", "casual"), ("spring", "summer"), (BLACK, CREAM, CHAMPAGNE), fit="women"),
     Basic("polo", "polo shirt", "Polo shirts", "polo", "cotton piqué", 2,
           ("casual", "smart casual"), ("spring", "summer"), (WHITE, NAVY, BLACK), fit="men"),
-    Basic("oxford", "oxford shirt", "Shirts", "shirt", "textured oxford cotton", 3,
+    Basic("oxford", "shirt", "Shirts", "shirt", "textured oxford cotton", 3,
           ("office", "smart casual"), ALL_YEAR, (WHITE, LIGHT_BLUE), fit="men"),
-    Basic("blouse", "button-up blouse", "Shirts", "blouse", "soft crepe", 3,
+    Basic("blouse", "blouse", "Shirts", "blouse", "soft crepe", 3,
           ("office", "smart casual"), ALL_YEAR, (WHITE, BLACK, BLUSH), fit="women"),
-    Basic("crew-jumper", "crew-neck jumper", "Knitwear", "jumper", "fine-knit wool look", 3,
+    Basic("crew-jumper", "jumper", "Knitwear", "jumper", "fine-knit wool look", 3,
           ("office", "smart casual"), ("autumn", "winter"), (NAVY, GREY, BLACK, CREAM)),
-    Basic("cardigan", "fine-knit cardigan", "Knitwear", "cardigan", "fine-knit wool look", 2,
+    Basic("cardigan", "cardigan", "Knitwear", "cardigan", "fine-knit wool look", 2,
           ("office", "casual"), ("autumn", "winter", "spring"), (CREAM, BLACK, GREY, CAMEL),
           fit="women"),
     Basic("hoodie", "hoodie", "Sweatshirts and hoodies", "hoodie", "brushed cotton fleece", 1,
           ("casual", "lounge", "gym"), ("autumn", "winter", "spring"), (GREY, BLACK, NAVY)),
-    Basic("sweatshirt", "crew-neck sweatshirt", "Sweatshirts and hoodies", "sweatshirt",
+    Basic("sweatshirt", "sweatshirt", "Sweatshirts and hoodies", "sweatshirt",
           "brushed cotton fleece", 1, CASUAL, ("autumn", "winter", "spring"), (GREY, NAVY)),
     # Bottoms
-    Basic("straight-jeans", "straight-leg jeans", "Jeans", "jeans", "rigid denim", 2,
+    Basic("straight-jeans", "jeans", "Jeans", "jeans", "rigid denim", 2,
           CASUAL, ALL_YEAR, (MID_BLUE, INDIGO, WASHED_BLACK, LIGHT_BLUE)),
     Basic("wide-jeans", "wide-leg jeans", "Jeans", "wide", "rigid denim", 2,
           CASUAL, ALL_YEAR, (LIGHT_BLUE, MID_BLUE, WASHED_BLACK), fit="women"),
     Basic("chinos", "chinos", "Trousers", "trousers", "cotton twill", 3,
           ("office", "smart casual"), ALL_YEAR, (STONE, NAVY, OLIVE, BLACK), fit="men"),
-    Basic("wide-trousers", "wide-leg trousers", "Trousers", "wide", "fluid crepe", 4,
+    Basic("wide-trousers", "trousers", "Trousers", "wide", "fluid crepe", 4,
           ("office", "evenings out"), ALL_YEAR, (BLACK, CAMEL, CREAM), fit="women"),
     Basic("leggings", "leggings", "Trousers", "leggings", "matte stretch jersey", 1,
           ("gym", "lounge", "casual"), ALL_YEAR, (BLACK, CHARCOAL), fit="women"),
     Basic("joggers", "joggers", "Trousers", "joggers", "brushed cotton fleece", 1,
           ("lounge", "gym", "casual"), ALL_YEAR, (GREY, BLACK)),
-    Basic("chino-shorts", "chino shorts", "Shorts", "shorts", "cotton twill", 1,
+    Basic("chino-shorts", "shorts", "Shorts", "shorts", "cotton twill", 1,
           CASUAL, ("summer",), (STONE, NAVY), fit="men"),
     Basic("midi-skirt", "midi skirt", "Skirts", "skirt", "fluid crepe", 3,
           ("office", "smart casual"), ALL_YEAR, (BLACK, CAMEL, NAVY), fit="women"),
-    Basic("denim-skirt", "denim mini skirt", "Skirts", "skirt-mini", "washed denim", 2,
+    Basic("denim-skirt", "denim skirt", "Skirts", "skirt-mini", "washed denim", 2,
           CASUAL, ("spring", "summer"), (MID_BLUE, WASHED_BLACK), fit="women"),
     # Dresses
     Basic("tee-dress", "T-shirt dress", "Dresses", "dress-tee", "soft cotton jersey", 1,
@@ -126,25 +126,25 @@ CATALOGUE: tuple[Basic, ...] = (
           CASUAL, ("spring", "autumn"), (MID_BLUE,)),
     Basic("puffer", "puffer jacket", "Jackets", "puffer", "quilted nylon", 2,
           ("casual", "commute"), ("winter",), (BLACK, NAVY)),
-    Basic("overcoat", "wool overcoat", "Coats", "coat", "dense wool look", 4,
+    Basic("overcoat", "overcoat", "Coats", "coat", "dense wool look", 4,
           ("office", "evenings out"), ("autumn", "winter"), (CHARCOAL, CAMEL)),
     Basic("trench", "trench coat", "Coats", "trench", "cotton gabardine", 4,
           ("office", "smart casual"), ("spring", "autumn"), (STONE, BLACK), fit="women"),
     # Footwear
-    Basic("trainers", "leather trainers", "Trainers", "trainers", "smooth leather", 2,
+    Basic("trainers", "trainers", "Trainers", "trainers", "smooth leather", 2,
           CASUAL, ALL_YEAR, (WHITE, BLACK)),
     Basic("chelsea-boots", "Chelsea boots", "Boots", "boots", "suede look", 3,
           ("smart casual", "evenings out"), ("autumn", "winter"), (BROWN, BLACK), fit="men"),
-    Basic("ankle-boots", "heeled ankle boots", "Boots", "boots-heel", "smooth leather", 3,
+    Basic("ankle-boots", "ankle boots", "Boots", "boots-heel", "smooth leather", 3,
           ("smart casual", "evenings out"), ("autumn", "winter"), (BLACK, BROWN), fit="women"),
     Basic("derby-shoes", "Derby shoes", "Formal shoes", "shoes", "polished leather", 5,
           ("office", "weddings", "interviews"), ALL_YEAR, (BLACK, BROWN), fit="men"),
-    Basic("slides", "slide sandals", "Sandals", "sandals", "smooth leather", 1,
+    Basic("slides", "sandals", "Sandals", "sandals", "smooth leather", 1,
           CASUAL, ("summer",), (BLACK, TAN)),
     # Accessories
-    Basic("belt", "leather belt", "Belts", "belt", "smooth leather", 3,
+    Basic("belt", "belt", "Belts", "belt", "smooth leather", 3,
           ("office", "smart casual"), ALL_YEAR, (BLACK, BROWN)),
-    Basic("tote", "leather tote bag", "Bags", "tote", "smooth leather", 3,
+    Basic("tote", "tote bag", "Bags", "tote", "smooth leather", 3,
           ("office", "casual"), ALL_YEAR, (BLACK, CAMEL, BROWN), fit="women"),
 )  # fmt: skip
 

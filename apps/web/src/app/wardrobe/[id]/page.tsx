@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { API, api, ApiError, AVAILABILITY, Availability, Category, Item, json } from "@/lib/api";
 import { Attributes } from "@/components/Attributes";
 import { basicArt, itemColour } from "@/components/ItemImage";
+import { notifyWardrobeChanged } from "@/lib/events";
 import { GarmentArt } from "@/components/GarmentArt";
 
 const SOURCE: Record<Item["source"], string> = {
@@ -57,6 +58,7 @@ export default function ItemPage() {
       const it = await api<Item>(`/wardrobe/items/${id}`, { method: "PATCH", body: json(body) });
       setItem(it);
       setMessage(done);
+      notifyWardrobeChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't save.");
     }
@@ -77,6 +79,7 @@ export default function ItemPage() {
     if (!item || !window.confirm(`Delete “${item.title}” and its images? This can't be undone.`)) return;
     try {
       await api(`/wardrobe/items/${id}`, { method: "DELETE" });
+      notifyWardrobeChanged(); // Mylo's chat and the grid re-read straight away
       router.replace("/wardrobe");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't delete.");
@@ -89,7 +92,7 @@ export default function ItemPage() {
   const attrs = item.attributes ?? {};
   const ai = attrs.ai;
   const user = attrs.user ?? (ai ? {} : Object.fromEntries(
-    Object.entries(attrs).filter(([k]) => !["schema_version", "provenance", "reconstruction", "seed_key"].includes(k)),
+    Object.entries(attrs).filter(([k]) => !["schema_version", "provenance", "reconstruction", "seed_key", "basic_key", "basic_kind", "art_kind", "purchase"].includes(k)),
   ));
   const descriptions = { ...(ai?.descriptions ?? {}), ...(user?.descriptions ?? {}) };
   const category = categories.find((c) => c.id === item.category_id)?.name;
@@ -105,7 +108,7 @@ export default function ItemPage() {
             {item.source === "PHOTO_CAPTURE" ? (
               <img
                 src={`${API}/wardrobe/items/${item.id}/image${view === "generated" ? "?variant=generated" : ""}`}
-                alt={view === "generated" ? `${item.title}, AI-generated product image` : `${item.title}, from your photo`}
+                alt={view === "generated" ? `${item.title}, product image made by Mylo` : `${item.title}, from your photo`}
               />
             ) : (
               <div style={{ aspectRatio: "3 / 4", display: "grid", placeItems: "center" }}>
@@ -130,13 +133,13 @@ export default function ItemPage() {
           )}
           {view === "generated" && hasGenerated && (
             <p className={fidelity?.status === "pass" ? "notice small" : "notice warn small"}>
-              AI-generated product image, not a photograph.{" "}
+              Product image made by Mylo from your photo, not a photograph.{" "}
               {fidelity?.status === "pass"
-                ? `Colour matches your photo (ΔE ${fidelity.delta_e}).`
-                : `Colour differs from your photo (ΔE ${fidelity?.delta_e}): it may look ${fidelity?.lightness_shift > 0 ? "lighter" : "darker or a different shade"} than the real garment.`}
+                ? "Its colour matches your photo."
+                : `Its colour may look ${fidelity?.lightness_shift > 0 ? "lighter" : "darker or a different shade"} than the real garment.`}
             </p>
           )}
-          {rec?.status === "FAILED" && <p className="notice error small">Image generation failed: {rec.error}</p>}
+          {rec?.status === "FAILED" && <p className="notice error small">Mylo couldn&apos;t make a product image this time. Try again.</p>}
           {rec?.status === "NOT_QUEUED" && rec.reason === "needs_better_photo" && (
             <p className="notice warn small">No product image yet: the garment was mostly hidden in the photo. Use &ldquo;Generate image&rdquo; to make one anyway.</p>
           )}
@@ -154,7 +157,7 @@ export default function ItemPage() {
                    style={{ fontSize: "1.5rem", fontWeight: 700, flex: 1 }} />
             {title !== item.title && <button type="submit">Save</button>}
           </form>
-          <p className="muted" style={{ margin: 0 }}>{category}{category ? ", " : ""}{(item.attributes?.basic_key ? "Added from basics" : SOURCE[item.source]).toLowerCase()}</p>
+          <p className="muted" style={{ margin: 0 }}>{category}{category ? ", " : ""}{(item.attributes?.basic_key ? "Added from basics" : item.attributes?.provenance?.source === "receipt" ? "Added from a receipt" : SOURCE[item.source]).toLowerCase()}</p>
 
           {message && <p className="notice ok" role="status">{message}</p>}
           {error && <p className="notice error" role="alert">{error}</p>}
@@ -174,9 +177,11 @@ export default function ItemPage() {
           {attrs.needs_better_photo && (
             <p className="notice warn small">This garment was mostly hidden in its photo, so some details are unknown.</p>
           )}
-          {attrs.provenance?.model && (
+          {attrs.purchase && (
             <p className="muted small">
-              Described by {attrs.provenance.model} ({attrs.provenance.prompt_version}).
+              Bought{attrs.purchase.store ? ` at ${attrs.purchase.store}` : ""}
+              {attrs.purchase.date ? `, ${new Date(attrs.purchase.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}
+              {attrs.purchase.size ? ` · size ${attrs.purchase.size}` : ""}
             </p>
           )}
           <div className="row" style={{ marginTop: 24 }}>

@@ -4,14 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { API, api, ApiError, Capture, Category, groupCategories, Item, json } from "@/lib/api";
 import { Attributes } from "@/components/Attributes";
-import { useUpload } from "@/components/Uploads";
+import { useMyloOptional } from "@/components/MyloHub";
+import { notifyWardrobeChanged } from "@/lib/events";
 
 function CaptureCard({
   capture, categories, onDone,
 }: { capture: Capture; categories: Category[]; onDone: (msg: string) => void }) {
   const g = capture.garment;
   const aiCategory = categories.find((c) => c.is_leaf && c.name === g.category);
-  const [title, setTitle] = useState(g.name);
+  const [title, setTitle] = useState(g.short_name || g.name);
   const [categoryId, setCategoryId] = useState(aiCategory?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +26,7 @@ function CaptureCard({
           method: "POST",
           body: json({ title, category_id: categoryId || undefined }),
         });
+        notifyWardrobeChanged();
         onDone(`Added “${item.title}” to your wardrobe.`);
       } else {
         await api(`/captures/${capture.id}/reject`, { method: "POST" });
@@ -75,7 +77,6 @@ function CaptureCard({
           <button onClick={() => act("confirm")} disabled={busy || !categoryId || !title.trim()}>Add to wardrobe</button>
           <button className="secondary" onClick={() => act("reject")} disabled={busy}>Discard</button>
           <span className="spacer" />
-          <span className="muted small">Analysed by {capture.provenance.model}</span>
         </div>
       </div>
     </article>
@@ -87,13 +88,14 @@ export default function ReviewPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { running, job } = useUpload();
+  const hub = useMyloOptional();
+  const running = hub?.processing ?? false;
 
   useEffect(() => {
     Promise.all([api<Capture[]>("/captures?review_status=PENDING"), api<Category[]>("/categories")])
       .then(([c, cats]) => { setCaptures(c); setCategories(cats); })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't load garments to review."));
-  }, [job?.status]); // reload when a running analysis finishes
+  }, [running]); // reload when a running analysis finishes
 
   return (
     <div className="col wide">
@@ -103,7 +105,7 @@ export default function ReviewPage() {
           <h1>Review</h1>
           <p className="sub">
             Check what Mylo found in your photos. Fix the name or category if needed, then add each garment
-            to your wardrobe or discard it. “Seen in photo” details were visible; “AI guess” details were inferred.
+            to your wardrobe or discard it. “Seen in photo” details were visible; “Mylo's guess” details were inferred.
           </p>
         </div>
       </div>
@@ -114,7 +116,7 @@ export default function ReviewPage() {
       {error && <p className="notice error" role="alert">{error}</p>}
       {captures?.length === 0 && !running && (
         <div className="panel">
-          <p style={{ margin: 0 }}>Nothing waiting for review. <Link href="/upload">Add a photo</Link> to catalogue more garments.</p>
+          <p style={{ margin: 0 }}>Nothing waiting for review. <button className="link-button" onClick={() => hub?.setDialog("photo")}>Add photos</button> to catalogue more garments.</p>
         </div>
       )}
       {captures?.map((c) => (

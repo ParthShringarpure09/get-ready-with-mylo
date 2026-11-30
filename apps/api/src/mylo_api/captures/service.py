@@ -8,6 +8,7 @@ with the garment's crop as its ORIGINAL asset) or rejects it.
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -229,7 +230,7 @@ def confirm_capture(
     item = WardrobeItem(
         user_id=user_id,
         category_id=category_id,
-        title=(title or garment["name"]).strip()[:255],
+        title=(title or garment.get("short_name") or garment["name"]).strip()[:255],
         # AI output and user corrections are kept apart; corrections win when read.
         attributes={
             "schema_version": ITEM_ATTRIBUTES_VERSION,
@@ -344,3 +345,67 @@ def reject_capture(db: Session, user_id: uuid.UUID, capture_id: uuid.UUID) -> Ca
     record.review_status = "REJECTED"
     db.commit()
     return record
+
+
+# --- live status for review screens and Mylo -----------------------------
+
+_STOP = {"a", "and", "the", "with", "of", "in", "on"}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]+", text.lower()) if w not in _STOP and len(w) > 1}
+
+
+def annotate(
+    db: Session, user_id: uuid.UUID, records: list[CaptureRecord]
+) -> dict[uuid.UUID, dict]:
+    """What the database says about each capture *now*:
+
+    - `in_wardrobe`: for confirmed captures, whether the garment it became
+      still exists (False once the owner deleted it); None otherwise.
+    - `duplicate_of`: for pending captures, an owned garment that looks like
+      the same thing (same category and colour family, similar name), so
+      Mylo can ask "you may already have this".
+    """
+    from mylo_api.assistant.colours import garment_colour
+    from mylo_api.intelligence.fidelity import delta_e_2000, hex_to_lab
+
+    items = list(db.scalars(select(WardrobeItem).where(WardrobeItem.user_id == user_id)))
+    by_id = {str(i.id): i for i in items}
+    leaf = {
+        name: cid
+        for name, cid in db.execute(
+            select(Category.name, Category.id).where(
+                Category.taxonomy_version == TAXONOMY_VERSION, Category.parent_id.is_not(None)
+            )
+        )
+    }
+    out: dict[uuid.UUID, dict] = {}
+    for r in records:
+        f = r.extracted_fields or {}
+        info: dict = {"in_wardrobe": None, "duplicate_of": None}
+        if r.review_status == "CONFIRMED":
+            info["in_wardrobe"] = str(f.get("wardrobe_item_id")) in by_id
+        elif r.review_status == "PENDING":
+            g = f.get("garment") or {}
+            cid = leaf.get(g.get("category"))
+            mine = garment_colour({"ai": g})
+            words = _words(g.get("short_name") or g.get("name") or "")
+            for item in items:
+                if item.category_id != cid:
+                    continue
+                theirs = garment_colour(item.attributes or {})
+                if not set(mine["families"]) & set(theirs["families"]):
+                    continue
+                overlap = words & _words(item.title)
+                close = len(overlap) / max(1, len(words | _words(item.title))) >= 0.34
+                if not close and mine["hex"] and theirs["hex"]:
+                    try:
+                        close = delta_e_2000(hex_to_lab(mine["hex"]), hex_to_lab(theirs["hex"])) < 8
+                    except ValueError:
+                        close = False
+                if close:
+                    info["duplicate_of"] = {"id": str(item.id), "title": item.title}
+                    break
+        out[r.id] = info
+    return out

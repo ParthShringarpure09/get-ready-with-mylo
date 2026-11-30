@@ -40,6 +40,8 @@ Attributes and descriptions are never re-derived from the generated image: the o
 - `category` must be one of the 28 v1 leaf categories. A test keeps the code's list identical to the database's.
 - Items with `visibility` of `partial` or `minimal`, or cut off by the frame, are kept but flagged `needs_better_photo`. `partial` was added after the first live run, where a mostly hidden waistcoat came back as `partial`.
 - Prompt v2 (after the first live run, which counted one visible button for both the jacket and the waistcoat): each visible detail belongs to exactly one garment; if that's unclear, mark it `unknown` on both.
+- Each found garment has a full `name` and a `short_name` (2–4 words, colour first: "Navy pinstripe blazer"; analysis prompt v5, schema v3). Confirming without a title uses the short name; older captures fall back to `name`.
+- Capture responses carry live state for review screens and Mylo: `in_wardrobe` (a confirmed capture's garment still exists) and `duplicate_of` (a pending capture looks like an owned garment: same category and colour family, and a similar name or a colour within ΔE 8).
 - In wardrobe items, `attributes.ai` (model output) and `attributes.user` (corrections) are stored separately. `attributes.provenance` records the model, prompt version, schema version, job, upload and capture ids.
 
 ## API

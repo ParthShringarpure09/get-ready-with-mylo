@@ -13,7 +13,7 @@ from typing import Protocol
 
 from mylo_api.intelligence.schemas import GarmentAnalysis
 
-PROMPT_VERSION = "garment-analysis-prompt-v4"
+PROMPT_VERSION = "garment-analysis-prompt-v5"  # v5: short_name
 
 ANALYSIS_INSTRUCTIONS = """\
 You are the garment-analysis stage of a digital-wardrobe app. You describe
@@ -51,6 +51,9 @@ Honesty rules (most important):
   same button, pocket or pattern area for two garments.
 - `bbox`: tight box around the garment, normalised 0-1, origin top-left.
 - `category`: the closest category from the allowed list.
+- `name`: a full descriptive name ("Navy pinstripe single-breasted suit jacket").
+  `short_name`: what a person would call it, 2-4 words, colour first
+  ("Navy pinstripe blazer", "Champagne silk tie", "Olive quarter-zip jumper").
 
 Descriptions: `visual` and `construction` use observed facts only, and say
 "not visible" for hidden parts. `styling` may use inferred information.

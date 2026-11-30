@@ -40,7 +40,7 @@ def test_ticked_basics_join_the_wardrobe_once(api) -> None:
     body = r.json()
     assert body["skipped"] == 0
     titles = sorted(i["title"] for i in body["added"])
-    assert titles == ["Mid blue straight-leg jeans", "White crew-neck T-shirt"]
+    assert titles == ["Blue jeans", "White crew-neck T-shirt"]
     tee = next(i for i in body["added"] if i["title"].startswith("White"))
     assert tee["source"] == "MANUAL"
     assert tee["colour_families"] == ["white"]

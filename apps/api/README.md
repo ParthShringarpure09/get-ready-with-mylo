@@ -166,7 +166,7 @@ All routes are under `/api/v1`. Errors always look like
 | GET | `/auth/me` | session | User + profile |
 | GET / PATCH | `/me/profile` | session (+ CSRF for PATCH) | locale, style/sizing preferences, settings |
 | GET | `/categories` | session | v1 taxonomy with `is_leaf` |
-| GET | `/wardrobe/items` | session | Filters: `category_id`, `availability_status`; cursor pagination (`limit`, `cursor`) |
+| GET | `/wardrobe/items` | session | Filters: `category_id`, `availability_status`; cursor pagination (`limit`, `cursor`). `?ids=a,b,…` (up to 100) returns which of those garments still exist: used to keep Mylo's conversation in step with the database |
 | POST | `/wardrobe/items` | session + CSRF | `{category_id (leaf), title, attributes?, availability_status?}`; `source` is always `MANUAL` |
 | GET / PATCH / DELETE | `/wardrobe/items/{id}` | session (+ CSRF for writes) | Another user's item returns 404 |
 | GET | `/wardrobe/items/{id}/image` | session | `?variant=original` (photo crop, default) or `generated` (AI product image) |
@@ -177,7 +177,7 @@ All routes are under `/api/v1`. Errors always look like
 | POST | `/receipts/add` | session + CSRF | `{store?, purchase_date?, lines: [{name, category_id, colour_name?, colour_hex?, size?, price?, currency?}]}` (1–50): adds the ticked lines as manual items |
 | POST | `/uploads` | session + CSRF | Photo upload, returns `job_id` (see `docs/architecture/garment-capture.md`) |
 | GET | `/uploads/{id}/image`, `/jobs/{id}` | session | Original photo; job status |
-| GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review |
+| GET | `/captures`, `/captures/{id}`, `/captures/{id}/image` | session | Garments found in photos, awaiting review. Live fields: `in_wardrobe` (confirmed captures: whether the garment still exists) and `duplicate_of` (pending captures: an owned garment that looks the same) |
 | POST | `/captures/{id}/confirm`, `/captures/{id}/reject` | session + CSRF | Confirm adds the garment to the wardrobe |
 | POST | `/search` | session + CSRF | Hybrid search in your own wardrobe (see `docs/architecture/search.md`) |
 

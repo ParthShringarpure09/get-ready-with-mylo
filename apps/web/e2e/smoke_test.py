@@ -33,26 +33,21 @@ with sync_playwright() as p:
     page.get_by_label("Email").fill(email)
     page.get_by_label("Password").fill("a long ui test password")
     page.get_by_role("button", name="Create account").click()
-    page.wait_for_url("**/home")  # Mylo's Home is the main screen
-    expect(page.get_by_text("What shall we do with your wardrobe today?")).to_be_visible()
-    page.goto(f"{BASE}/wardrobe")
+    page.wait_for_url("**/wardrobe")
     expect(page.get_by_text("Your wardrobe is empty")).to_be_visible()
     page.screenshot(path=str(SHOTS / "2-empty-wardrobe.png"))
 
-    page.goto(f"{BASE}/upload")  # the full-page flow; e2e/home_test.py covers Mylo's
-    page.locator('input[type="file"]').first.set_input_files(PHOTO)
-    page.get_by_label("I agree").check()
-    page.get_by_role("button", name="Analyse photo").click()
-    expect(page.get_by_text("Uploaded")).to_be_visible()
-    # Leave while it runs: the analysis carries on and the progress is still there on return.
-    page.get_by_role("link", name="Wardrobe", exact=True).click()
-    expect(page.get_by_role("heading", name="Wardrobe", exact=True)).to_be_visible()
-    page.goto(f"{BASE}/upload")
-    expect(page.get_by_text("Found 3 garments")).to_be_visible(timeout=30000)
-    page.screenshot(path=str(SHOTS / "3-upload-done.png"), full_page=True)
+    # Add photo pop-up (e2e/mylo_test.py covers Mylo's side in detail)
+    page.get_by_role("button", name="Add photo", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Add photos")
+    dialog.locator("input[type=file]").set_input_files(PHOTO)
+    dialog.get_by_role("checkbox").check()
+    dialog.get_by_role("button", name="Add photo").click()
+    expect(page.get_by_text("Are they yours?")).to_be_visible(timeout=30000)
+    page.screenshot(path=str(SHOTS / "3-upload-done.png"))
+    page.keyboard.press("Escape")
 
-    page.get_by_role("link", name="Review garments").click()
-    page.wait_for_url("**/review")
+    page.goto(f"{BASE}/review")  # the full-page review, for editing details
     expect(page.get_by_role("article")).to_have_count(3)
     page.screenshot(path=str(SHOTS / "4-review.png"), full_page=True)
     tie = page.get_by_role("article", name="Champagne silk tie")
@@ -90,15 +85,18 @@ with sync_playwright() as p:
     m.wait_for_timeout(1000)
     m.screenshot(path=str(SHOTS / "9-mobile.png"), full_page=True)
 
-    # basic wardrobe: tick a few everyday pieces, no photos
-    page.goto(f"{BASE}/basics")
-    page.get_by_role("group", name="Crew-neck T-shirt colours").get_by_role(
-        "button", name="White"
+    # basic wardrobe: tick a few everyday pieces, no photos (Wardrobe page pop-up)
+    page.goto(f"{BASE}/wardrobe")
+    page.get_by_role("button", name="Add basics").first.click()
+    basics = page.get_by_role("dialog", name="Add basics")
+    basics.get_by_role("radio", name="Mix").click()
+    basics.get_by_role("group", name="Crew-neck T-shirt colours").get_by_role(
+        "button", name="white", exact=True
     ).click()
-    page.get_by_role("group", name="Straight-leg jeans colours").get_by_role(
-        "button", name="Mid blue"
+    basics.get_by_role("group", name="Jeans colours", exact=True).get_by_role(
+        "button", name="blue", exact=True
     ).click()
-    page.get_by_role("button", name="Add 2 to wardrobe").click()
+    basics.get_by_role("button", name="Add 2").click()
     expect(page.get_by_text("Added 2 basics to your wardrobe.")).to_be_visible()
     expect(page.locator(".tile:not(.add)")).to_have_count(4)
     page.screenshot(path=str(SHOTS / "12-basics-added.png"))
@@ -125,6 +123,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("button", name="Ask Mylo").last).to_be_visible()
     # The chat lasts for the session: ask something, reload, it's still there.
     page.keyboard.press("Control+k")
+    page.get_by_role("button", name="New chat").click()
     page.get_by_label("Message to Mylo").fill("do I have a navy jacket?")
     page.get_by_label("Message to Mylo").press("Enter")
     expect(page.locator(".my-reply")).to_have_count(1, timeout=30000)

@@ -106,3 +106,8 @@ def garment_colour(attributes: dict[str, Any]) -> dict[str, Any]:
     if not families and (from_hex := family_from_hex(hex_)):
         families = [from_hex]
     return {"name": name or hex_, "hex": hex_, "families": families}
+
+
+def reference_hex(family: str) -> str | None:
+    """A representative hex for a colour family (for colours set by name)."""
+    return next((h for f, h in _REFERENCES if f == family), None)

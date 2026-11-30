@@ -9,6 +9,7 @@ four Uniqlo items. Refuses to run with MYLO_ENVIRONMENT=production.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,20 +27,56 @@ from mylo_api.receipts.routes import receipt_reader_dep  # noqa: E402
 from mylo_api.search.routes import text_embedder_dep  # noqa: E402
 
 COLOURS = ("black", "white", "grey", "navy", "blue", "beige", "brown", "olive", "cream")
-CATEGORIES = {"t-shirt": "T-shirts", "tee": "T-shirts", "jeans": "Jeans", "jumper": "Knitwear"}
+CATEGORIES = {
+    "t-shirt": "T-shirts", "tee": "T-shirts", "jeans": "Jeans", "jumper": "Knitwear",
+    "jacket": "Jackets", "trousers": "Trousers", "tie": "Ties",
+}  # fmt: skip
 
 
 class RuleModel:
-    """Finds garments by colour and category words in the last question."""
+    """Understands a few phrasings with word rules, and uses the real tools."""
 
     def respond(self, *, history, tools, run_tool):
         last = history[-1]
         q = last.get("content", "").lower() if isinstance(last, dict) else ""
-        args = {"category": None, "colour": None, "text": None, "availability": None}
-        args["colour"] = next((c for c in COLOURS if c in q), None)
-        args["category"] = next((v for k, v in CATEGORIES.items() if k in q), None)
-        out = json.loads(run_tool("find_garments", json.dumps(args)))
-        ids = [g["id"] for g in out.get("garments", [])]
+        args = {
+            "category": None,
+            "colour": None,
+            "text": None,
+            "availability": None,
+            "season": None,
+        }
+
+        def find(**kw):
+            out = json.loads(run_tool("find_garments", json.dumps({**args, **kw})))
+            return out.get("garments", [])
+
+        if m := re.match(r"(?:please )?(?:remove|delete) (?:the |my )?(.+?)[.!?]*$", q):
+            found = find(text=m.group(1))
+            if not found:
+                return AssistantOutcome(reply="I couldn't find that in your wardrobe.",
+                                        garment_ids=[], model="dev-rules")  # fmt: skip
+            run_tool("request_removal", json.dumps({"garment_ids": [found[0]["id"]]}))
+            return AssistantOutcome(reply="Tap Remove to take it out of your wardrobe.",
+                                    garment_ids=[found[0]["id"]], model="dev-rules")  # fmt: skip
+        if m := re.match(r"change the colou?r of (?:the |my )?(.+?) to (.+?)[.!?]*$", q):
+            found = find(text=m.group(1))
+            if not found:
+                return AssistantOutcome(reply="I couldn't find that garment.", garment_ids=[],
+                                        model="dev-rules")  # fmt: skip
+            out = json.loads(run_tool("update_garment", json.dumps({
+                "garment_id": found[0]["id"], "title": None, "colour": m.group(2),
+                "category": None, "availability": None})))  # fmt: skip
+            if "error" in out:
+                return AssistantOutcome(reply=f"I couldn't change it: {out['error']}",
+                                        garment_ids=[], model="dev-rules")  # fmt: skip
+            g = out["garment"]
+            return AssistantOutcome(reply=f"Done. Your {g['title']} is now {g['colour']}.",
+                                    garment_ids=[g["id"]], model="dev-rules")  # fmt: skip
+        season = next((s for s in ("spring", "summer", "autumn", "winter") if s in q), None)
+        colour = next((c for c in COLOURS if c in q), None)
+        category = next((v for k, v in CATEGORIES.items() if k in q), None)
+        ids = [g["id"] for g in find(colour=colour, category=category, season=season)]
         reply = f"Yes, you have {len(ids)}." if ids else "I couldn't find that in your wardrobe."
         return AssistantOutcome(reply=reply, garment_ids=ids, model="dev-rules")
 

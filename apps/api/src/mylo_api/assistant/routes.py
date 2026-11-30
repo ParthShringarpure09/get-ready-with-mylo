@@ -44,6 +44,10 @@ class ChatIn(BaseModel):
 class ChatOut(BaseModel):
     reply: str
     garments: list[ItemOut]
+    # Garments waiting for the user's Remove / Keep (nothing is deleted yet).
+    pending_removal: list[ItemOut]
+    # A tool changed the wardrobe (e.g. a new colour): screens should refresh.
+    wardrobe_changed: bool
     model: str
 
 
@@ -68,5 +72,7 @@ def chat(
     return ChatOut(
         reply=turn.reply,
         garments=[ItemOut.model_validate(i) for i in turn.garments],
+        pending_removal=[ItemOut.model_validate(i) for i in turn.pending_removal],
+        wardrobe_changed=turn.wardrobe_changed,
         model=turn.model,
     )

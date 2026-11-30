@@ -68,6 +68,11 @@ class CaptureOut(BaseModel):
     garment: dict[str, Any]
     provenance: dict[str, Any]
     wardrobe_item_id: uuid.UUID | None
+    # Live from the database: for confirmed captures, whether the garment is
+    # still in the wardrobe (False after it was deleted).
+    in_wardrobe: bool | None = None
+    # For pending captures: an owned garment that looks like the same thing.
+    duplicate_of: dict[str, str] | None = None
     created_at: datetime
 
 
@@ -80,9 +85,12 @@ class ConfirmIn(BaseModel):
     corrections: dict[str, Any] = Field(default_factory=dict)
 
 
-def _capture_out(record) -> CaptureOut:
+def _capture_out(record, info: dict | None = None) -> CaptureOut:
     f = record.extracted_fields
+    info = info or {}
     return CaptureOut(
+        in_wardrobe=info.get("in_wardrobe"),
+        duplicate_of=info.get("duplicate_of"),
         id=record.id,
         upload_id=uuid.UUID(record.source_reference),
         review_status=record.review_status,
@@ -149,12 +157,14 @@ def list_captures(
     upload_id: uuid.UUID | None = None,
 ) -> Any:
     records = service.list_captures(db, auth.user.id, review_status, upload_id)
-    return [_capture_out(r) for r in records]
+    info = service.annotate(db, auth.user.id, records)
+    return [_capture_out(r, info[r.id]) for r in records]
 
 
 @router.get("/captures/{capture_id}", response_model=CaptureOut)
 def get_capture(capture_id: uuid.UUID, auth: Auth, db: DbSession) -> Any:
-    return _capture_out(service.get_capture(db, auth.user.id, capture_id))
+    record = service.get_capture(db, auth.user.id, capture_id)
+    return _capture_out(record, service.annotate(db, auth.user.id, [record])[record.id])
 
 
 @router.get("/captures/{capture_id}/image")

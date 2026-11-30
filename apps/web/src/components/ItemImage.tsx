@@ -56,7 +56,7 @@ export function ItemThumb({ item }: { item: Item }) {
   if (src) {
     return (
       <img src={src} className={generated ? undefined : "photo"} loading="lazy"
-           alt={generated ? `${item.title} (AI-generated product image)` : item.title} />
+           alt={generated ? `${item.title} (product image made by Mylo)` : item.title} />
     );
   }
   return <SwatchField hex={itemColour(item)} />;

@@ -16,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ANALYSIS_SCHEMA_VERSION = "garment-analysis-v2"  # v2: is_main_subject
+ANALYSIS_SCHEMA_VERSION = "garment-analysis-v3"  # v2: is_main_subject; v3: short_name
 
 # Must match the v1 leaf categories seeded by migration 4c2e9a7b1d05
 # (enforced by tests/test_intelligence_unit.py).
@@ -93,6 +93,8 @@ class Descriptions(_Strict):
 
 class Garment(_Strict):
     name: str
+    # What a person would call it: colour + garment, 2-4 words ("Navy blazer").
+    short_name: str
     category: LeafCategory
     is_accessory: bool
     # False for incidental items: worn by someone at the edge of the frame

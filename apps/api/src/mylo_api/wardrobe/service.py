@@ -68,6 +68,17 @@ def create_item(db: Session, owner_id: uuid.UUID, data: ItemCreate) -> WardrobeI
     return item
 
 
+def items_by_ids(db: Session, owner_id: uuid.UUID, ids: list[uuid.UUID]) -> list[WardrobeItem]:
+    """The owner's garments among `ids` (missing or other people's are left out)."""
+    if not ids:
+        return []
+    return list(
+        db.scalars(
+            select(WardrobeItem).where(WardrobeItem.user_id == owner_id, WardrobeItem.id.in_(ids))
+        )
+    )
+
+
 def update_item(
     db: Session, owner_id: uuid.UUID, item_id: uuid.UUID, data: ItemPatch
 ) -> WardrobeItem:

@@ -50,6 +50,7 @@ export interface Colour { name: string | null; hex: string | null; basis: Basis 
 
 export interface Garment {
   name: string;
+  short_name?: string; // analyses from before Dec 2026 don't have it
   category: string;
   is_accessory: boolean;
   visibility: "full" | "mostly" | "partial" | "minimal";
@@ -111,8 +112,13 @@ export interface Capture {
   garment: Garment;
   provenance: Record<string, string>;
   wardrobe_item_id: string | null;
+  in_wardrobe: boolean | null; // live: false once the garment was deleted
+  duplicate_of: { id: string; title: string } | null;
   created_at: string;
 }
+
+/** The name people see: short when the analysis gave one. */
+export const garmentName = (g: Garment) => g.short_name || g.name;
 
 export interface Job {
   id: string;

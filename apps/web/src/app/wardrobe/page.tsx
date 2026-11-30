@@ -8,7 +8,7 @@ import {
 import { FAMILY_HEX, itemImage, ItemThumb } from "@/components/ItemImage";
 import { Camera, Plus, Sparkle, Tee } from "@/components/Icons";
 import { useMyloOptional } from "@/components/MyloHub";
-import { useRouter } from "next/navigation";
+import { onWardrobeChanged } from "@/lib/events";
 
 interface Page { items: Item[]; next_cursor: string | null }
 
@@ -83,9 +83,7 @@ const SHORT: Partial<Record<Availability, string>> = { IN_LAUNDRY: "In the laund
 
 export default function WardrobePage() {
   const hub = useMyloOptional();
-  const router = useRouter();
-  // Adding clothes happens in Mylo's conversation on Home.
-  const viaMylo = (run?: () => void) => () => { run?.(); router.push("/home"); };
+  const openDialog = (d: "photo" | "basics") => () => hub?.setDialog(d);
   const [items, setItems] = useState<Item[] | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [group, setGroup] = useState("");
@@ -102,6 +100,8 @@ export default function WardrobePage() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Added, edited or removed anywhere (Mylo, a pop-up, another page): re-read.
+  useEffect(() => onWardrobeChanged(() => { load(); }), [load]);
   useEffect(() => { api<Category[]>("/categories").then(setCategories).catch(() => {}); }, []);
 
   const byId = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
@@ -141,8 +141,8 @@ export default function WardrobePage() {
         <span className="spacer" />
         <div className="row" style={{ gap: 8 }}>
           <AddByHand categories={categories} onAdded={(i) => setItems((all) => [i, ...(all ?? [])])} />
-          <button className="secondary" onClick={viaMylo(hub?.showBasics)}><Tee size={16} />Add basics</button>
-          <button onClick={viaMylo(hub?.pickPhoto)}><Camera size={16} />Add photo</button>
+          <button className="secondary" onClick={openDialog("basics")}><Tee size={16} />Add basics</button>
+          <button onClick={openDialog("photo")}><Camera size={16} />Add photo</button>
         </div>
       </div>
 
@@ -186,8 +186,8 @@ export default function WardrobePage() {
           <h2 style={{ margin: "0 0 6px" }}>Your wardrobe is empty</h2>
           <p className="muted">Start with the basics: tick the everyday pieces you own. Or photograph a garment and Mylo catalogues it.</p>
           <div className="row" style={{ justifyContent: "center" }}>
-            <button onClick={viaMylo(hub?.showBasics)}><Tee size={16} />Add basics</button>
-            <button className="secondary" onClick={viaMylo(hub?.pickPhoto)}><Camera size={16} />Add a photo</button>
+            <button onClick={openDialog("basics")}><Tee size={16} />Add basics</button>
+            <button className="secondary" onClick={openDialog("photo")}><Camera size={16} />Add a photo</button>
           </div>
         </div>
       )}
@@ -205,7 +205,7 @@ export default function WardrobePage() {
             <Link key={item.id} href={`/wardrobe/${item.id}`} className="tile">
               <div className="tile-img">
                 {SHORT[item.availability_status] && <span className={`pill ${item.availability_status === "IN_LAUNDRY" ? "warn" : "grey"} flag`}>{SHORT[item.availability_status]}</span>}
-                {itemImage(item).generated && <span className="gen" title="AI-generated product image"><Sparkle size={13} /></span>}
+                {itemImage(item).generated && <span className="gen" title="Product image made by Mylo"><Sparkle size={13} /></span>}
                 <ItemThumb item={item} />
               </div>
               <div className="tile-body">
@@ -215,7 +215,7 @@ export default function WardrobePage() {
             </Link>
           ))}
           {!group && !colour && !availability && (
-            <button className="tile add" onClick={viaMylo(hub?.pickPhoto)}>
+            <button className="tile add" onClick={openDialog("photo")}>
               <div className="tile-img"><Camera size={24} /><span>Add a photo</span></div>
               <div className="tile-body"><span className="muted">Mylo catalogues it for you</span></div>
             </button>

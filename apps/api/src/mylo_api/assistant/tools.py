@@ -35,6 +35,10 @@ class ToolContext:
     # Garment ids the tools returned during this turn: the reply may only
     # show these (so the model cannot point at an id it made up).
     seen_ids: set[str] = field(default_factory=set)
+    # Garments the user must confirm before they are deleted (never deleted here).
+    pending_removal: list[str] = field(default_factory=list)
+    # Whether a tool changed the wardrobe this turn (the app then refreshes).
+    changed: bool = False
 
 
 # --- helpers -------------------------------------------------------------
@@ -86,6 +90,21 @@ def _owned(db: Session, user_id: uuid.UUID) -> list[WardrobeItem]:
     )
 
 
+SEASONS = ("spring", "summer", "autumn", "winter")
+
+
+def _seasons(item: WardrobeItem) -> set[str]:
+    """Seasons a garment is for; "all year" counts as every season."""
+    raw = _facts(item).get("seasons") or []
+    found = set()
+    for s in raw if isinstance(raw, list) else []:
+        s = str(s).lower()
+        if "all" in s or "year" in s:
+            return set(SEASONS)
+        found |= {x for x in SEASONS if x in s or (x == "autumn" and "fall" in s)}
+    return found
+
+
 def _category_ids(cats: dict[uuid.UUID, Category], name: str) -> set[uuid.UUID]:
     """A leaf name gives itself; a group name (e.g. "Tops") gives its leaves."""
     wanted = {c.id for c in cats.values() if c.name.lower() == name.lower()}
@@ -102,9 +121,12 @@ def find_garments(
     colour: str | None = None,
     availability: str | None = None,
     text: str | None = None,
+    season: str | None = None,
 ) -> dict[str, Any]:
     cats = _categories(ctx.db)
     items = _owned(ctx.db, ctx.user_id)
+    if season:
+        items = [i for i in items if season in _seasons(i)]
     if category:
         ids = _category_ids(cats, category)
         items = [i for i in items if i.category_id in ids]
@@ -204,12 +226,120 @@ def garment_details(ctx: ToolContext, garment_id: str) -> dict[str, Any]:
     return out
 
 
+def _own_item(ctx: ToolContext, garment_id: str) -> WardrobeItem | None:
+    try:
+        gid = uuid.UUID(str(garment_id))
+    except ValueError:
+        return None
+    return ctx.db.scalar(
+        select(WardrobeItem).where(WardrobeItem.id == gid, WardrobeItem.user_id == ctx.user_id)
+    )
+
+
+def update_garment(
+    ctx: ToolContext,
+    garment_id: str,
+    title: str | None = None,
+    colour: str | None = None,
+    category: str | None = None,
+    availability: str | None = None,
+) -> dict[str, Any]:
+    """Change one garment through the same service the app uses, then read it
+    back from the database so the reply reports what was actually saved."""
+    from mylo_api.assistant.colours import families_from_name, reference_hex
+    from mylo_api.wardrobe import service as wardrobe_service
+    from mylo_api.wardrobe.schemas import ItemPatch
+
+    item = _own_item(ctx, garment_id)
+    if item is None:
+        return {"error": "No such garment in this wardrobe."}
+    cats = _categories(ctx.db)
+    patch: dict[str, Any] = {}
+    if title and title.strip():
+        patch["title"] = title.strip()[:120]
+    if category:
+        leaf = [c for c in cats.values() if c.name.lower() == category.lower() and c.parent_id]
+        if not leaf:
+            return {"error": f"{category} isn't a garment category."}
+        patch["category_id"] = leaf[0].id
+    if availability:
+        if availability not in AVAILABILITY_STATUSES:
+            return {"error": "Unknown availability."}
+        patch["availability_status"] = availability
+    if colour and colour.strip():
+        families = families_from_name(colour)
+        if not families:
+            return {"error": f"I don't know the colour {colour!r}. Use a common colour name."}
+        new_colour = colour.strip().lower()[:40]
+        attrs = json.loads(json.dumps(item.attributes or {}))
+        attrs.setdefault("user", {})["primary_colour"] = {
+            "name": new_colour,
+            "hex": reference_hex(families[0]),
+        }
+        patch["attributes"] = attrs
+        # Keep the name truthful: "Champagne silk tie" -> "Dark blue silk tie".
+        if "title" not in patch:
+            renamed = _recolour_title(
+                item.title, garment_colour(item.attributes or {})["name"], new_colour
+            )
+            if renamed != item.title:
+                patch["title"] = renamed
+    if not patch:
+        return {"error": "Nothing to change."}
+    wardrobe_service.update_item(ctx.db, ctx.user_id, item.id, ItemPatch(**patch))
+    ctx.changed = True
+    saved = _own_item(ctx, garment_id)  # re-read: report the stored state
+    if saved is None:
+        return {"error": "The change could not be confirmed."}
+    out = _compact(saved, _categories(ctx.db))
+    ctx.seen_ids.add(out["id"])
+    result: dict[str, Any] = {"saved": True, "garment": out}
+    if "attributes" in patch and saved.source == "PHOTO_CAPTURE":
+        result["picture_note"] = (
+            "The garment's picture still shows the old colour. A new picture can be "
+            "made from the garment's page (Regenerate)."
+        )
+    return result
+
+
+def _recolour_title(title: str, old: str | None, new: str) -> str:
+    """Swap the old colour words in a name for the new ones, if they're there."""
+    if not old or not title:
+        return title
+    i = title.lower().find(old.lower())
+    if i < 0:
+        return title
+    out = title[:i] + new + title[i + len(old) :]
+    return out[0].upper() + out[1:] if i == 0 else out
+
+
+def request_removal(ctx: ToolContext, garment_ids: list[str]) -> dict[str, Any]:
+    """Ask the user to confirm removing garments. Nothing is deleted here: the
+    app shows Remove / Keep buttons and deletes only after the user taps."""
+    cats = _categories(ctx.db)
+    found = []
+    for gid in garment_ids[:10]:
+        item = _own_item(ctx, gid)
+        if item is not None and str(item.id) not in ctx.pending_removal:
+            found.append(_compact(item, cats))
+            ctx.pending_removal.append(str(item.id))
+    if not found:
+        return {"error": "None of those garments are in this wardrobe."}
+    ctx.seen_ids.update(g["id"] for g in found)
+    return {
+        "removed": False,
+        "awaiting_confirmation": found,
+        "note": "Not removed yet. The app shows Remove and Keep buttons. Ask the user to confirm.",
+    }
+
+
 # --- tool definitions for the model ---------------------------------------
 
 
 def definitions(db: Session) -> list[dict[str, Any]]:
     """OpenAI function-tool schemas (strict: every field present, null = any)."""
     names = category_names(db)
+    leaves = sorted({c.name for c in db.scalars(select(Category)) if c.parent_id})
     return [
         {
             "type": "function",
@@ -222,7 +352,7 @@ def definitions(db: Session) -> list[dict[str, Any]]:
             "parameters": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["category", "colour", "availability", "text"],
+                "required": ["category", "colour", "availability", "text", "season"],
                 "properties": {
                     "category": {
                         "type": ["string", "null"],
@@ -241,6 +371,11 @@ def definitions(db: Session) -> list[dict[str, Any]]:
                             "Words for anything the filters can't express: pattern, fabric, "
                             "occasion, style (e.g. 'linen', 'striped', 'wedding')."
                         ),
+                    },
+                    "season": {
+                        "type": ["string", "null"],
+                        "enum": [*SEASONS, None],
+                        "description": "Garments for this season (all-year garments count).",
                     },
                 },
             },
@@ -271,6 +406,48 @@ def definitions(db: Session) -> list[dict[str, Any]]:
                 "properties": {"garment_id": {"type": "string"}},
             },
         },
+        {
+            "type": "function",
+            "name": "update_garment",
+            "description": (
+                "Change one of the user's garments (name, main colour, category or "
+                "availability). null leaves a field as it is. Returns what was saved."
+            ),
+            "strict": True,
+            "parameters": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["garment_id", "title", "colour", "category", "availability"],
+                "properties": {
+                    "garment_id": {"type": "string"},
+                    "title": {"type": ["string", "null"]},
+                    "colour": {
+                        "type": ["string", "null"],
+                        "description": "A colour name such as 'dark blue' or 'olive'.",
+                    },
+                    "category": {"type": ["string", "null"], "enum": [*leaves, None]},
+                    "availability": {
+                        "type": ["string", "null"],
+                        "enum": [*AVAILABILITY_STATUSES, None],
+                    },
+                },
+            },
+        },
+        {
+            "type": "function",
+            "name": "request_removal",
+            "description": (
+                "Ask to remove garments from the wardrobe. Does NOT delete: the app "
+                "asks the user to confirm with a button."
+            ),
+            "strict": True,
+            "parameters": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["garment_ids"],
+                "properties": {"garment_ids": {"type": "array", "items": {"type": "string"}}},
+            },
+        },
     ]
 
 
@@ -292,11 +469,24 @@ def run(ctx: ToolContext, name: str, arguments: str) -> str:
                 if args.get("availability") in AVAILABILITY_STATUSES
                 else None,
                 text=(args.get("text") or None),
+                season=args.get("season") if args.get("season") in SEASONS else None,
             )
         elif name == "wardrobe_summary":
             out = wardrobe_summary(ctx)
         elif name == "garment_details":
             out = garment_details(ctx, str(args.get("garment_id", "")))
+        elif name == "update_garment":
+            out = update_garment(
+                ctx,
+                str(args.get("garment_id", "")),
+                title=args.get("title"),
+                colour=args.get("colour"),
+                category=args.get("category"),
+                availability=args.get("availability"),
+            )
+        elif name == "request_removal":
+            ids = args.get("garment_ids")
+            out = request_removal(ctx, [str(i) for i in ids] if isinstance(ids, list) else [])
         else:
             out = {"error": f"Unknown tool {name!r}."}
     except ApiError as exc:
