@@ -49,8 +49,8 @@ export default function ItemPage() {
   }, [busyGenerating, load, item]);
 
   useEffect(() => {
-    if (hasGenerated && rec?.fidelity?.status === "pass") setView("generated");
-  }, [hasGenerated, rec?.fidelity?.status]);
+    if (hasGenerated) setView("generated");
+  }, [hasGenerated]);
 
   async function patch(body: Record<string, unknown>, done: string) {
     setError(null);

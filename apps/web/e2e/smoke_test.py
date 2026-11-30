@@ -128,8 +128,8 @@ with sync_playwright() as p:
     page.get_by_label("Message to Mylo").press("Enter")
     expect(page.locator(".my-reply")).to_have_count(1, timeout=30000)
     page.reload()
-    expect(page.locator(".side")).to_be_visible()
-    page.keyboard.press("Control+k")
+    # Click rather than ⌘K: right after a reload the shortcut may not be listening yet.
+    page.locator(".side").get_by_role("button", name="Ask Mylo").click()
     expect(page.locator(".my-user")).to_have_text("do I have a navy jacket?")
     page.keyboard.press("Escape")
     page.screenshot(path=str(SHOTS / "10-account.png"), full_page=True)

@@ -8,7 +8,9 @@ import { GarmentArt } from "./GarmentArt";
  *  colour check passed, else the crop of the real photo, else a colour swatch. */
 export function itemImage(item: Item): { src: string | null; generated: boolean } {
   const rec = item.attributes?.reconstruction;
-  if (rec?.status === "COMPLETED" && rec?.fidelity?.status === "pass") {
+  // Always show the product image once it exists. If its colour check didn't
+  // pass, the garment's page says so next to the image (and offers the photo).
+  if (rec?.status === "COMPLETED") {
     return { src: `${API}/wardrobe/items/${item.id}/image?variant=generated`, generated: true };
   }
   if (item.source === "PHOTO_CAPTURE") {

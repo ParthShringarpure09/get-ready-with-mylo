@@ -36,7 +36,7 @@ keeps the conversation (for the browser session) when it's closed.
 | Path | What it does |
 | --- | --- |
 | `/login` | Sign in or create an account (Mylo on the card); lands on the Wardrobe |
-| `/wardrobe` | The garment grid (generated image when its colour check passed, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
+| `/wardrobe` | The garment grid (the generated product image whenever one exists, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
 | `/wardrobe/[id]` | Your photo or the generated image (labelled); rename; availability; regenerate; delete |
 | `/review` | Full-page review, for editing a found garment's name and category in detail |
 | `/account` | Your name (Mylo uses it to say hello); download all your data (zip); delete your account |
