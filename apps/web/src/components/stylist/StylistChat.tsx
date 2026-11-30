@@ -1,42 +1,91 @@
 "use client";
 
-// The Personal Stylist: a full-page chat with Mylo, who builds outfits from
-// your own wardrobe. Mylo (large on desktop, small on phones) follows what
-// the stylist is actually doing, from the server's events.
+// The Personal Stylist: a centred chat card. Empty, it greets you with Mylo
+// and a few suggestions; after the first message Mylo shrinks into the
+// avatar beside his replies (a shared layout animation) and it becomes a
+// normal chat with the input at the bottom.
 
+import { LayoutGroup, motion, MotionConfig } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError } from "@/lib/api";
-import { notifyWardrobeChanged } from "@/lib/events";
-import { fromServer, MascotState } from "@/lib/mascot";
+import { api, ApiError, Item } from "@/lib/api";
+import { notifyWardrobeChanged, onWardrobeChanged } from "@/lib/events";
 import {
   Outfit, StyleRules as Rules, StylistMessage, StylistSession, stylistApi, TurnEvent, useTurnStream,
 } from "@/lib/stylist";
-import { MyloAvatar } from "../Assistant";
 import { ArrowUp, Settings } from "../Icons";
 import { RichText } from "../guide/RichText";
-import { MascotStage } from "./MascotStage";
 import { OutfitCard } from "./OutfitCard";
 import { SavedOutfits } from "./SavedOutfits";
 import { StyleRules } from "./StyleRules";
 
-const STARTERS = ["Date at Wonderbar on Friday", "Girls' night in Merchant City", "Uni tomorrow", "Job interview next week"];
+const CHIPS = ["Night out", "Uni tomorrow", "Job interview"];
 const ACTIONS: Record<string, "accept" | "reject" | "another_look"> = {
   "Yes, build it": "accept", "Something different": "reject", "Another look": "another_look",
 };
+// New pose art, when it exists; the current Mylo otherwise.
+const HERO = { src: "/mylo/mylo-thinking.png", fallback: "/mylo/mylo.webp" };
+const FACE = "/mylo/mylo-bust.webp";
+const THINKING = { src: "/mylo/mylo-idea.png", fallback: FACE };
+const SPRING = { type: "spring" as const, stiffness: 260, damping: 30 };
+
+/** An image that quietly falls back if the new art isn't there yet. */
+function Art({ src, fallback, className, onFallback }: {
+  src: string; fallback: string; className?: string; onFallback?: () => void;
+}) {
+  const [s, setS] = useState(src);
+  return <img src={s} alt="" className={className} draggable={false}
+    onError={() => { if (s !== fallback) { setS(fallback); onFallback?.(); } }} />;
+}
+
+/** Mylo beside a message. Only one avatar at a time carries the shared
+ *  layoutId, so the big welcome Mylo flies into it. */
+function Face({ shared, thinking = false }: { shared: boolean; thinking?: boolean }) {
+  const [noIdeaArt, setNoIdeaArt] = useState(false);
+  return (
+    <motion.span layoutId={shared ? "mylo" : undefined} transition={SPRING}
+      className={`sty-av${thinking ? " thinking" : ""}${thinking && noIdeaArt ? " pulse" : ""}`}>
+      {thinking
+        ? <Art key="idea" src={THINKING.src} fallback={THINKING.fallback} onFallback={() => setNoIdeaArt(true)} />
+        : <img src={FACE} alt="" draggable={false} />}
+    </motion.span>
+  );
+}
+
+/** How many garments you own (not retired), for the welcome line. */
+function useWardrobeCount(): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  const load = useCallback(async () => {
+    let n = 0;
+    let cursor: string | null = null;
+    try {
+      do {
+        const q = new URLSearchParams({ limit: "100" });
+        if (cursor) q.set("cursor", cursor);
+        const page: { items: Item[]; next_cursor: string | null } = await api(`/wardrobe/items?${q}`);
+        n += page.items.filter((i) => i.availability_status !== "RETIRED").length;
+        cursor = page.next_cursor;
+      } while (cursor);
+      setCount(n);
+    } catch { setCount(null); }
+  }, []);
+  useEffect(() => { load(); return onWardrobeChanged(load); }, [load]);
+  return count;
+}
 
 export function StylistChat() {
   const [session, setSession] = useState<StylistSession | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [turnId, setTurnId] = useState<string | null>(null);
   const [streaming, setStreaming] = useState("");
-  const [mascot, setMascot] = useState<MascotState>("idle");
-  const [lines, setLines] = useState<Partial<Record<MascotState, string | null>>>({});
+  const [status, setStatus] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [rulesOpen, setRulesOpen] = useState<null | { offer?: Partial<Rules> }>(null);
   const [savedTick, setSavedTick] = useState(0);
   const thread = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const count = useWardrobeCount();
   const busy = turnId !== null;
 
   const load = useCallback(async (id: string) => {
@@ -55,9 +104,7 @@ export function StylistChat() {
 
   const onEvent = useCallback((e: TurnEvent) => {
     if (e.type === "status") {
-      const st = fromServer(e.data.state);
-      setMascot(st);
-      if (e.data.line) setLines((l) => ({ ...l, [st]: e.data.line }));
+      if (e.data.line) setStatus(e.data.line);
     } else if (e.type === "delta") {
       setStreaming((t) => t + e.data.text);
     } else if (e.type === "message") {
@@ -69,22 +116,29 @@ export function StylistChat() {
   const onEnd = useCallback(() => {
     setTurnId(null);
     setStreaming("");
+    setStatus(null);
     setSession((s) => { if (s) load(s.id).catch(() => undefined); return s; });
-    setMascot((m) => (m === "reveal" || m === "oops" ? m : "idle"));
   }, [load]);
 
   useTurnStream(turnId, onEvent, onEnd);
 
-  // Back to idle a little after the reveal (the look is on screen by then).
+  // Stay pinned to the newest message as content grows (pictures loading,
+  // text streaming), unless the reader has scrolled up.
+  const stick = useRef(true);
+  const inner = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (mascot !== "reveal" && mascot !== "celebrate" && mascot !== "oops") return;
-    const t = setTimeout(() => setMascot((m) => (m === mascot ? "idle" : m)), 3500);
-    return () => clearTimeout(t);
-  }, [mascot]);
-
+    const el = thread.current, content = inner.current;
+    if (!el || !content) return;
+    const onScroll = () => { stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140; };
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    el.addEventListener("scroll", onScroll, { passive: true });
+    ro.observe(content);
+    return () => { el.removeEventListener("scroll", onScroll); ro.disconnect(); };
+  });
   useEffect(() => {
+    stick.current = true;
     thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
-  }, [session?.messages.length, streaming, busy]);
+  }, [session?.messages.length, busy]);
 
   const ensureSession = async (): Promise<StylistSession> => {
     if (session) return session;
@@ -95,14 +149,12 @@ export function StylistChat() {
 
   const start = (msg: StylistMessage, turn: string) => {
     setSession((s) => (s ? { ...s, messages: [...s.messages, msg] } : s));
-    setLines({});
+    setStatus(null);
     setTurnId(turn);
-    setMascot("researching");
   };
 
   const fail = (e: unknown) => {
     setError(e instanceof ApiError ? e.message : "Couldn't reach Mylo. Check your connection and try again.");
-    setMascot("oops");
   };
 
   const send = async (text: string) => {
@@ -129,86 +181,104 @@ export function StylistChat() {
   const newChat = async () => {
     if (busy) return;
     setError(null);
-    try { setSession(await stylistApi.create()); setMascot("idle"); } catch (e) { fail(e); }
+    try { setSession(await stylistApi.create()); } catch (e) { fail(e); }
   };
 
-  const onSwapped = (o: Outfit) => {
-    if (session) load(session.id).catch(() => undefined);
-    void o;
-  };
+  const onSwapped = () => { if (session) load(session.id).catch(() => undefined); };
 
   const messages = session?.messages ?? [];
+  const empty = loaded && messages.length === 0;
   const lastMylo = [...messages].reverse().find((m) => m.role === "mylo");
-  const status = busy ? (lines[mascot] ?? null) : null;
+  // The one avatar that carries the shared layoutId: the "thinking" one
+  // while Mylo works, else the latest reply's.
+  const sharedId = busy ? "typing" : lastMylo?.id;
+
+  const composer = (
+    <motion.form layoutId="sty-composer" transition={SPRING} className="sty-composer"
+      onSubmit={(e) => { e.preventDefault(); send(draft); }}>
+      <textarea ref={input} rows={1} value={draft} maxLength={1000} disabled={busy}
+        placeholder={busy ? "Mylo is styling…" : "e.g. dinner in the West End, smart casual"}
+        aria-label="Message to Mylo, your stylist"
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); } }} />
+      <button type="submit" className="sty-send" disabled={busy || !draft.trim()} aria-label="Send"><ArrowUp size={18} /></button>
+    </motion.form>
+  );
 
   return (
-    <div className="sty">
-      <div className="sty-main">
-        <header className="sty-head">
-          <span className="sty-head-mylo"><MascotStage state={mascot} lines={lines} compact /></span>
-          <div className="sty-head-text">
-            <h1>Personal Stylist</h1>
-            <p className="muted small">Outfits from the clothes you own.</p>
-          </div>
-          <span className="spacer" />
-          <button className="sty-tool" onClick={() => setRulesOpen({})} aria-label="Style rules"><Settings size={16} /><span className="sty-tool-label">Style rules</span></button>
-          {messages.length > 0 && <button className="link-button small" onClick={newChat} disabled={busy}>New chat</button>}
-        </header>
-
-        <div className="sty-thread" ref={thread} aria-live="polite">
-          {loaded && messages.length === 0 && (
-            <div className="sty-msg mylo sty-welcome">
-              <MyloAvatar size={30} />
-              <div className="sty-bubble">
-                <p><b>Where are we going?</b> 👗</p>
-                <p>Tell me the occasion and I&apos;ll style you from your own wardrobe. Every piece I pick is something you already own.</p>
-                <div className="sty-chips">{STARTERS.map((s) => <button key={s} className="my-chip" onClick={() => send(s)}>{s}</button>)}</div>
-              </div>
+    <MotionConfig reducedMotion="user">
+      <div className="sty">
+        <section className={`sty-card${empty ? " is-empty" : ""}`}>
+          <header className="sty-head">
+            <div className="sty-head-text">
+              <h1>Personal Stylist</h1>
+              <p>Outfits from the clothes you own.</p>
             </div>
-          )}
-          {messages.map((m) => (
-            <Message key={m.id} m={m} last={m.id === lastMylo?.id && !busy} busy={busy}
-              onQuick={act} onSaved={() => { setMascot("celebrate"); setSavedTick((t) => t + 1); notifyWardrobeChanged(); }}
-              onSwapped={onSwapped} onRules={(offer) => setRulesOpen({ offer })} />
-          ))}
-          {busy && (
-            <div className="sty-msg mylo">
-              <MyloAvatar size={30} />
-              <div className="sty-bubble">
-                {streaming ? <RichText text={streaming} /> : (
-                  <span className="sty-typing"><span className="dots"><i /><i /><i /></span>{status || "Mylo is thinking…"}</span>
-                )}
-              </div>
-            </div>
-          )}
-          {error && <p className="error small sty-error" role="alert">{error}</p>}
-        </div>
+            <span className="spacer" />
+            {messages.length > 0 && <button className="link-button small" onClick={newChat} disabled={busy}>New chat</button>}
+            <button className="sty-tool" onClick={() => setRulesOpen({})} aria-label="Style rules">
+              <Settings size={16} /><span className="sty-tool-label">Style rules</span>
+            </button>
+          </header>
 
-        <form className="sty-composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
-          <textarea rows={1} value={draft} maxLength={1000} disabled={busy}
-            placeholder={busy ? "Mylo is styling…" : "Where are you going?"}
-            aria-label="Message to Mylo, your stylist"
-            onFocus={() => { if (!busy && mascot === "idle") setMascot("listening"); }}
-            onBlur={() => { if (!busy && mascot === "listening") setMascot("idle"); }}
-            onChange={(e) => { setDraft(e.target.value); if (!busy && mascot !== "listening") setMascot("listening"); }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(draft); } }} />
-          <button type="submit" className="sty-send" disabled={busy || !draft.trim()} aria-label="Send"><ArrowUp size={18} /></button>
-        </form>
+          <LayoutGroup>
+            {empty ? (
+              <div className="sty-welcome">
+                <motion.div layoutId="mylo" transition={SPRING} className="sty-hero">
+                  <Art src={HERO.src} fallback={HERO.fallback} className="sty-hero-img" />
+                </motion.div>
+                <h2>Where are we going? 👋</h2>
+                <p className="sty-welcome-sub">
+                  {count === null ? "I'll style you from the clothes you own."
+                    : count === 0 ? "Add a few pieces to your wardrobe and I'll style you from them."
+                    : `I'll style you from the ${count} ${count === 1 ? "piece" : "pieces"} you own.`}
+                </p>
+                <div className="sty-chips">
+                  {CHIPS.map((c) => <button key={c} className="sty-chip" onClick={() => send(c)}>{c}</button>)}
+                </div>
+                {composer}
+                {error && <p className="error small" role="alert">{error}</p>}
+              </div>
+            ) : (
+              <>
+                <div className="sty-thread" ref={thread} aria-live="polite">
+                  <div className="sty-thread-in" ref={inner}>
+                  {messages.map((m) => (
+                    <Message key={m.id} m={m} shared={m.id === sharedId} last={m.id === lastMylo?.id && !busy} busy={busy}
+                      onQuick={act} onSaved={() => { setSavedTick((t) => t + 1); notifyWardrobeChanged(); }}
+                      onSwapped={onSwapped} onRules={(offer) => setRulesOpen({ offer })} />
+                  ))}
+                  {busy && (
+                      <motion.div key="typing" className="sty-msg mylo" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                        <Face shared={sharedId === "typing"} thinking={!streaming} />
+                        <div className="sty-bubble">
+                          {streaming ? <RichText text={streaming} /> : (
+                            <span className="sty-typing" aria-label="Mylo is thinking">
+                              <span className="dots"><i /><i /><i /></span>
+                              {status && <span className="sty-status">{status}</span>}
+                            </span>
+                          )}
+                        </div>
+                      </motion.div>
+                  )}
+                  {error && <p className="error small sty-error" role="alert">{error}</p>}
+                  </div>
+                </div>
+                {composer}
+              </>
+            )}
+          </LayoutGroup>
+        </section>
+
+        <div className="sty-saved" id="saved"><SavedOutfits refresh={savedTick} /></div>
+        {rulesOpen && <StyleRules offer={rulesOpen.offer} onClose={() => setRulesOpen(null)} />}
       </div>
-
-      <aside className="sty-side" aria-label="Mylo">
-        <MascotStage state={mascot} lines={lines} />
-      </aside>
-
-      <div className="sty-saved" id="saved"><SavedOutfits refresh={savedTick} /></div>
-
-      {rulesOpen && <StyleRules offer={rulesOpen.offer} onClose={() => setRulesOpen(null)} />}
-    </div>
+    </MotionConfig>
   );
 }
 
-function Message({ m, last, busy, onQuick, onSaved, onSwapped, onRules }: {
-  m: StylistMessage; last: boolean; busy: boolean;
+function Message({ m, shared, last, busy, onQuick, onSaved, onSwapped, onRules }: {
+  m: StylistMessage; shared: boolean; last: boolean; busy: boolean;
   onQuick: (label: string) => void; onSaved: () => void; onSwapped: (o: Outfit) => void;
   onRules: (offer: Partial<Rules>) => void;
 }) {
@@ -216,21 +286,19 @@ function Message({ m, last, busy, onQuick, onSaved, onSwapped, onRules }: {
   const p = m.payload ?? {};
   return (
     <div className="sty-msg mylo">
-      <MyloAvatar size={30} />
+      <Face shared={shared} />
       <div className="sty-stack">
         <div className={`sty-bubble${p.error ? " err" : ""}`}><RichText text={m.content} /></div>
         {m.outfit && (
           <OutfitCard outfit={m.outfit} busy={busy} onSave={onSaved} onSwapped={onSwapped}
             onAnother={last ? () => onQuick("Another look") : undefined} />
         )}
-        {p.outfit_id && m.outfit === null && <p className="muted small">This outfit was deleted.</p>}
-        {p.saved_hint && (
-          <a className="sty-hint" href="#saved">Your &lsquo;{p.saved_hint.name}&rsquo; look would work here too</a>
-        )}
+        {p.outfit_id && m.outfit === null && <p className="sty-muted">This outfit was deleted.</p>}
+        {p.saved_hint && <a className="sty-hint" href="#saved">Your &lsquo;{p.saved_hint.name}&rsquo; look would work here too</a>}
         {p.link && <Link className="sty-link" href={p.link.href}>{p.link.label}</Link>}
         {p.rule_offer && <button className="sty-link" onClick={() => onRules(p.rule_offer!)}>Save to my style rules</button>}
         {last && p.quick && p.quick.length > 0 && !m.outfit && (
-          <div className="sty-chips">{p.quick.map((q) => <button key={q} className="my-chip" onClick={() => onQuick(q)}>{q}</button>)}</div>
+          <div className="sty-chips left">{p.quick.map((q) => <button key={q} className="sty-chip" onClick={() => onQuick(q)}>{q}</button>)}</div>
         )}
       </div>
     </div>

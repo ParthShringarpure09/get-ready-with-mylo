@@ -1,7 +1,7 @@
 "use client";
 
-// The outfit, as Mylo shows it in the chat and in Saved outfits: a flat-lay
-// made from your own garment pictures, slot rows, why it works, tips, and
+// The outfit, as Mylo shows it in the chat and in Saved outfits: a row of
+// your own garment pictures with their names, why it works, tips, and
 // Save / Swap / Another look. Only garments from your wardrobe appear here;
 // "worth adding" ideas are shown outside the card.
 
@@ -31,40 +31,18 @@ export function useItems(ids: string[]): Record<string, Item> {
   return items;
 }
 
-function Thumb({ slot, item }: { slot: OutfitSlot; item?: Item }) {
-  if (slot.missing || !item) return <span className="oc-thumb oc-missing" title="No longer in your wardrobe">?</span>;
-  return <span className="oc-thumb"><ItemThumb item={item} /></span>;
-}
-
-/** v1 visualisation: a flat-lay of your own garments, laid out by slot. */
-export function FlatLay({ outfit, items }: { outfit: Outfit; items: Record<string, Item> }) {
-  const by = (s: Slot) => outfit.slots.filter((x) => x.slot === s && !x.missing && items[x.item_id]);
-  const vis = outfit.visualisation || {};
-  const piece = (x: OutfitSlot, cls: string) => (
-    <span key={x.item_id} className={`fl-piece ${cls}`}><ItemThumb item={items[x.item_id]} /></span>
-  );
-  const hints = [
-    vis.tuck && vis.tuck !== "none" ? `${vis.tuck === "front" ? "Front" : vis.tuck === "half" ? "Half" : "Full"} tuck` : null,
-    vis.sleeves && vis.sleeves !== "as_is" ? `Sleeves ${vis.sleeves}` : null,
-    vis.layers_open && by("outer").length ? "Worn open" : null,
-  ].filter(Boolean) as string[];
+/** One garment in the outfit: a square picture, its name, its slot. */
+function Piece({ slot, item, onSwap }: { slot: OutfitSlot; item?: Item; onSwap?: () => void }) {
   return (
-    <div className="flatlay" aria-hidden="true">
-      <div className="fl-grid">
-        <div className="fl-col fl-main">
-          {by("outer").map((x) => piece(x, "fl-outer"))}
-          {by("top").map((x, i) => piece(x, i ? "fl-layer" : "fl-top"))}
-          {by("one_piece").map((x) => piece(x, "fl-dress"))}
-          {by("bottom").map((x) => piece(x, "fl-bottom"))}
-        </div>
-        <div className="fl-col fl-side">
-          {by("bag").map((x) => piece(x, "fl-bag"))}
-          {by("accessory").map((x) => piece(x, "fl-acc"))}
-          {by("shoes").map((x) => piece(x, "fl-shoes"))}
-        </div>
-      </div>
-      {hints.length > 0 && <div className="fl-hints">{hints.map((h) => <span key={h}>{h}</span>)}</div>}
-    </div>
+    <li className={`oc-piece${slot.missing ? " missing" : ""}`}>
+      <span className="oc-pic">
+        {slot.missing || !item ? <span className="oc-missing" title="No longer in your wardrobe">?</span> : <ItemThumb item={item} />}
+      </span>
+      <small>{SLOT_LABEL[slot.slot]}</small>
+      {slot.missing ? <span className="oc-name-text">{slot.title} <em>(removed)</em></span>
+        : <Link href={`/wardrobe/${slot.item_id}`} className="oc-name-text">{slot.title}</Link>}
+      {onSwap && <button className="oc-swap-btn" onClick={onSwap} aria-label={`Swap ${slot.title}`}>Swap</button>}
+    </li>
   );
 }
 
@@ -119,6 +97,12 @@ export function OutfitCard({ outfit, onSave, onSwapped, onAnother, busy, compact
   const [state, setState] = useState<"idle" | "saving" | "saved">(outfit.status === "SAVED" ? "saved" : "idle");
   const [error, setError] = useState<string | null>(null);
   const notes = [...outfit.gaps.map(gapNote).filter(Boolean) as string[], ...outfit.notes];
+  const vis = outfit.visualisation || {};
+  const hints = [
+    vis.tuck && vis.tuck !== "none" ? `${vis.tuck === "front" ? "Front" : vis.tuck === "half" ? "Half" : "Full"} tuck` : null,
+    vis.sleeves && vis.sleeves !== "as_is" ? `Sleeves ${vis.sleeves}` : null,
+    vis.layers_open && outfit.slots.some((x) => x.slot === "outer") ? "Outer layer open" : null,
+  ].filter(Boolean) as string[];
 
   const save = async () => {
     setState("saving");
@@ -133,24 +117,15 @@ export function OutfitCard({ outfit, onSave, onSwapped, onAnother, busy, compact
 
   return (
     <article className={`oc${compact ? " oc-compact" : ""}`} aria-label={`Outfit${outfit.name ? `: ${outfit.name}` : ""}`}>
-      <FlatLay outfit={outfit} items={items} />
       <div className="oc-body">
         {outfit.name && <h3 className="oc-name">{outfit.name}</h3>}
-        <ul className="oc-slots">
+        <ul className="oc-row">
           {outfit.slots.map((s) => (
-            <li key={s.item_id} className={s.missing ? "missing" : undefined}>
-              <Thumb slot={s} item={items[s.item_id]} />
-              <span className="oc-slot-text">
-                <small>{SLOT_LABEL[s.slot]}</small>
-                {s.missing ? <span>{s.title} <em>(no longer in your wardrobe)</em></span>
-                  : <Link href={`/wardrobe/${s.item_id}`}>{s.title}</Link>}
-              </span>
-              {!compact && !s.missing && (
-                <button className="oc-swap-btn" onClick={() => setSwapping(s.slot)} aria-label={`Swap ${s.title}`}>Swap</button>
-              )}
-            </li>
+            <Piece key={s.item_id} slot={s} item={items[s.item_id]}
+              onSwap={!compact && !s.missing ? () => setSwapping(s.slot) : undefined} />
           ))}
         </ul>
+        {hints.length > 0 && <div className="oc-hints">{hints.map((h) => <span key={h}>{h}</span>)}</div>}
         {swapping && <SwapSheet outfit={outfit} slot={swapping} onPick={pick} onClose={() => setSwapping(null)} />}
         {outfit.explanation && (
           <p className="oc-why"><b>Why it works</b>{outfit.explanation}</p>

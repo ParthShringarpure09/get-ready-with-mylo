@@ -85,7 +85,7 @@ def wait_idle(pg):
 
 
 def outfit_titles(card):
-    return [t.strip() for t in card.locator(".oc-slots li .oc-slot-text a").all_inner_texts()]
+    return [t.strip() for t in card.locator(".oc-row a.oc-name-text").all_inner_texts()]
 
 
 with sync_playwright() as p:
@@ -98,7 +98,10 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errors.append(str(e)))
     stock(pg, DATE)
     pg.goto(B + "/stylist")
-    expect(pg.get_by_text("Where are we going?")).to_be_visible()
+    expect(pg.get_by_role("heading", name="Where are we going?")).to_be_visible()
+    expect(pg.get_by_text("I'll style you from the 9 pieces you own.")).to_be_visible()
+    expect(pg.locator(".sty-hero")).to_be_visible()
+    pg.screenshot(path=S + "0-welcome.png")
     expect(pg.get_by_role("dialog", name="Mylo, your wardrobe assistant")).to_have_count(0)
     say(pg, "I've got a date at Wonderbar in Glasgow on Friday!")
     expect(last_mylo(pg)).to_contain_text("What time's the date?", timeout=20000)
@@ -107,7 +110,7 @@ with sync_playwright() as p:
     expect(pg.get_by_role("button", name="Yes, build it")).to_be_visible(timeout=20000)
     expect(last_mylo(pg)).to_contain_text("Warm neutrals")
     pg.get_by_role("button", name="Yes, build it").click()
-    expect(pg.get_by_text("Checking", exact=False).or_(pg.locator(".ms-line"))).to_be_visible()
+    expect(pg.locator(".sty-hero")).to_have_count(0)  # Mylo is now the avatar beside replies
     card = pg.locator(".oc").last
     expect(card).to_be_visible(timeout=25000)
     titles = outfit_titles(card)
@@ -115,8 +118,8 @@ with sync_playwright() as p:
     expect(last_mylo(pg)).to_contain_text("You don't have a camel overcoat, so I used your navy wool overcoat.")
     expect(card.get_by_text("Offer your coat", exact=False)).to_be_visible()
     expect(card.get_by_text("umbrella", exact=False)).to_be_visible()
-    expect(card.locator(".flatlay .fl-piece")).to_have_count(5)
-    expect(pg.locator(".ms-reveal, .ms-idle")).to_have_count(2)  # never stuck on "searching"
+    expect(card.locator(".oc-row .oc-pic")).to_have_count(5)
+    expect(pg.locator(".sty-typing")).to_have_count(0)  # never stuck "thinking" after the reply
     pg.wait_for_timeout(400)
     pg.screenshot(path=S + "1-date.png")
 
