@@ -104,3 +104,37 @@ export const Receipt = (p: P) => (
     <path d="M9 8h6M9 11.5h6M9 15h3.5" />
   </Svg>
 );
+export const Bell = (p: P) => (
+  <Svg {...p}>
+    <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z" />
+    <path d="M10.2 20a1.9 1.9 0 0 0 3.6 0" />
+  </Svg>
+);
+export const Suitcase = (p: P) => (
+  <Svg {...p}>
+    <rect x="5" y="7" width="14" height="13" rx="2.2" />
+    <path d="M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M9 11.5h6M8.5 20v1M15.5 20v1" />
+  </Svg>
+);
+export const Newspaper = (p: P) => (
+  <Svg {...p}>
+    <rect x="4.5" y="4" width="15" height="16" rx="2" />
+    <path d="M8 8h8M8 11.5h3.5v3.5H8zM14 11.5h2M14 15h2M8 17.5h8" />
+  </Svg>
+);
+export const Sparkles = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 3.5c.6 3.6 2.4 5.4 6 6-3.6.6-5.4 2.4-6 6-.6-3.6-2.4-5.4-6-6 3.6-.6 5.4-2.4 6-6z" />
+    <path d="M17.5 14.5c.3 1.7 1.1 2.5 2.8 2.8-1.7.3-2.5 1.1-2.8 2.8-.3-1.7-1.1-2.5-2.8-2.8 1.7-.3 2.5-1.1 2.8-2.8z" />
+  </Svg>
+);
+export const Stylist = (p: P) => (
+  <Svg {...p}>
+    <path d="M8 9.5a4 4 0 0 1 8 0c0 1.6-.6 2.6-1.5 3.3" />
+    <path d="M9.5 12.8C8.6 12.1 8 11.1 8 9.5" />
+    <path d="M5 20c.6-3.2 3.3-5 7-5s6.4 1.8 7 5" />
+    <path d="M10 15.2 12 17.5l2-2.3" />
+  </Svg>
+);
+export const ArrowRight = (p: P) => <Svg {...p}><path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5" /></Svg>;
+export const ChevronDown = (p: P) => <Svg {...p}><path d="M6.5 9.5 12 15l5.5-5.5" /></Svg>;

@@ -56,7 +56,8 @@ with sync_playwright() as p:
     pg.get_by_label("Email").fill(f"m-{uuid.uuid4().hex[:6]}@example.com")
     pg.get_by_label("Password").fill("a long ui test password")
     pg.get_by_role("button", name="Create account").click()
-    pg.wait_for_url("**/wardrobe")  # no separate Home any more
+    pg.wait_for_url(B + "/")  # the homepage
+    pg.goto(B + "/wardrobe")
     expect(pg.get_by_text("Your wardrobe is empty")).to_be_visible()
     pg.locator(".my-greet-x").click()
 

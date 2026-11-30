@@ -33,6 +33,11 @@ with sync_playwright() as p:
     page.get_by_label("Email").fill(email)
     page.get_by_label("Password").fill("a long ui test password")
     page.get_by_role("button", name="Create account").click()
+    page.wait_for_url(f"{BASE}/")  # signing in lands on the homepage
+    expect(page.get_by_role("heading", name="Hi! I’m Mylo")).to_be_visible()
+    expect(page.get_by_text("0 items")).to_be_visible()
+    page.screenshot(path=str(SHOTS / "2-home.png"))
+    page.get_by_role("navigation", name="Main").get_by_role("link", name="Wardrobe").click()
     page.wait_for_url("**/wardrobe")
     expect(page.get_by_text("Your wardrobe is empty")).to_be_visible()
     page.screenshot(path=str(SHOTS / "2-empty-wardrobe.png"))
@@ -102,7 +107,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(SHOTS / "12-basics-added.png"))
 
     # account: export, then delete (also cleans up the test user)
-    page.locator(".me-btn").click()
+    page.get_by_role("button", name="Your account").click()
     page.get_by_role("menuitem", name="Account and data").click()
     page.wait_for_url("**/account")
     page.get_by_label("Name").fill("Pa")
@@ -129,7 +134,7 @@ with sync_playwright() as p:
     expect(page.locator(".my-reply")).to_have_count(1, timeout=30000)
     page.reload()
     # Click rather than ⌘K: right after a reload the shortcut may not be listening yet.
-    page.locator(".side").get_by_role("button", name="Ask Mylo").click()
+    page.get_by_role("button", name="Ask Mylo").last.click()
     expect(page.locator(".my-user")).to_have_text("do I have a navy jacket?")
     page.keyboard.press("Escape")
     page.screenshot(path=str(SHOTS / "10-account.png"), full_page=True)

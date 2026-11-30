@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "./Session";
 import { ArrowUp, Camera, Close, Receipt, Review, Sparkle } from "./Icons";
@@ -190,6 +191,8 @@ const HELLO_CLOSED = "mylo-hello-closed";
 export function MyloGreeting() {
   const { open, setOpen, notice, clearNotice, processing } = useMylo();
   const name = useFirstName();
+  // The homepage's big Mylo already says hello; no second greeting there.
+  const onHome = usePathname() === "/";
   const [hello, setHello] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -208,7 +211,7 @@ export function MyloGreeting() {
   };
 
   if (open || !ready) return null;
-  if (hello || notice) {
+  if ((hello && !onHome) || notice) {
     return (
       <div className="my-greet" role="status">
         <div className="my-greet-inner">

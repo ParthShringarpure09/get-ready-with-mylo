@@ -30,12 +30,14 @@ first-party and no CORS setup is needed.
 
 Mylo is the main way to manage the wardrobe: a compact chat that floats on the
 right of every page (avatar, "Online", message box at the bottom). It opens
-from the corner, from **Ask Mylo** in the sidebar, or with ⌘K / Ctrl+K, and
+from the corner, from the search button in the top bar, or with ⌘K / Ctrl+K, and
 keeps the conversation (for the browser session) when it's closed.
 
 | Path | What it does |
 | --- | --- |
-| `/login` | Sign in or create an account (Mylo on the card); lands on the Wardrobe |
+| `/login` | Sign in or create an account (Mylo on the card); lands on the homepage |
+| `/` | Homepage: Mylo (animated) says hello, four feature cards, then a live preview of your wardrobe (real count, first garments) and short sections for Stylist, Travel and News |
+| `/stylist`, `/travel`, `/news` | What each section will do, marked "Coming soon" (no invented outfits or headlines) |
 | `/wardrobe` | The garment grid (the generated product image whenever one exists, else your photo, else a drawing for basics and receipts, else a colour swatch); filter by category, colour and availability. Top right: **Add by hand**, **Add basics**, **Add photo** |
 | `/wardrobe/[id]` | Your photo or the generated image (labelled); rename; availability; regenerate; delete |
 | `/review` | Full-page review, for editing a found garment's name and category in detail |
@@ -65,8 +67,9 @@ receipt (Mylo reads the clothes off a receipt; nothing is kept), Review.
 "wardrobe changed" signal; the grid and every garment the conversation shows
 re-read from the API, so a deleted garment can't linger as "Added".
 
-Navigation: the sidebar has Wardrobe, Ask Mylo and a "Coming soon" section for
-features to come (Outfits). On phones: Wardrobe, + (add photos), Mylo, You.
+Navigation: a floating top bar on every page (logo; Home, Wardrobe, Stylist,
+Travel, Fashion News; search with Mylo, notifications, account menu). On
+phones: Home, Wardrobe, + (add photos), Mylo, You.
 No AI model or provider names appear in the app.
 
 ## Test without spending on OpenAI
@@ -95,11 +98,19 @@ Screenshots go to `e2e/screenshots/`. The first run may need
 
 ## Design
 
-Neutral and quiet (Geist, near-white surfaces, ink buttons) with one accent:
+Warm ivory and champagne (Geist, soft translucent cards, ink buttons; Caveat
+for the one handwritten note on the homepage), with one accent:
 Mylo's warm-to-violet gradient, used only for Mylo himself, the Ask box and a
 thin light that slowly circles the four action buttons (static when the system
 asks for reduced motion). Garments added without a photo get flat drawings in
 their own colour.
+
+The homepage Mylo is four transparent layers on one canvas (`public/home/`:
+body, head, head with eyes closed, waving hand) so the hand waves at the wrist
+and the head moves at the neck. He rises in and waves, then breathes, sways
+and blinks; hovering a card or the main button makes him tilt his head and
+think, then he returns to idle (`src/components/home/`). Reduced motion turns
+all of it off. The rail and plants are cut from the reference design.
 
 ## Known limitations
 
