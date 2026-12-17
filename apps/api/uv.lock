@@ -1106,6 +1106,7 @@ dependencies = [
     { name = "argon2-cffi" },
     { name = "boto3" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "numpy" },
     { name = "openai" },
     { name = "pillow" },
@@ -1115,6 +1116,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "python-multipart" },
     { name = "sqlalchemy" },
+    { name = "tzdata" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1138,6 +1140,7 @@ requires-dist = [
     { name = "argon2-cffi", specifier = ">=25.1.0" },
     { name = "boto3", specifier = ">=1.44.13" },
     { name = "fastapi", specifier = ">=0.165.0" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "openai", specifier = ">=3.60.0" },
     { name = "pillow", specifier = ">=13.0.0" },
@@ -1149,6 +1152,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0.36" },
     { name = "torch", marker = "extra == 'ml'", specifier = ">=2.5" },
     { name = "transformers", marker = "extra == 'ml'", specifier = ">=4.49" },
+    { name = "tzdata", specifier = ">=2025.2" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 provides-extras = ["ml"]
