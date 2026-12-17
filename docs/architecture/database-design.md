@@ -14,7 +14,7 @@ This document is the source of truth for the initial Get Ready With Mylo relatio
 
 It defines the approved product entities, their fields, relationships, ownership boundaries and important integrity requirements.
 
-The implementation must follow this document. Claude Code must not independently redesign the schema, silently add fields, or make unresolved architectural decisions.
+The implementation must follow this document. The schema must not be redesigned independently, fields must not be added silently, and unresolved architectural decisions must not be made without review.
 
 If an implementation detail is not specified here, identify it as unresolved and ask before making a consequential decision.
 

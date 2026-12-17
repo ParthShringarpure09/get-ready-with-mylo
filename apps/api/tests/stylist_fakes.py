@@ -160,7 +160,9 @@ class RuleStylistAgent:
         label, formality, words, tone = spec
         place = _place(text) or context.get("place_so_far")
         label_full = (
-            label if not place or label.lower() in ("uni", "work") else f"{label} at {place}"
+            label
+            if not place or label.lower() in ("uni", "work")
+            else f"{label} {'in' if place.lower() in GLASGOW_AREAS | {'glasgow'} else 'at'} {place}"
         )
         if label_so_far and not _occasion(text):
             label_full = label_so_far
@@ -240,6 +242,13 @@ class RuleStylistAgent:
         ]
         if again and len(heroes) > 1:  # lead with a different hero than last time
             heroes = heroes[1:] + heroes[:1]
+        # A proper coat for dressier plans, the camel one for a date if there is one.
+        outers.sort(
+            key=lambda g: (
+                label == "Date" and "camel" not in g["title"].lower(),
+                formality >= 3 and g["category"] != "Coats",
+            )
+        )
         coat = outers[0] if outers and (cold or wet >= 50 or formality >= 4) else None
         for kind, hero in heroes:
             if len(looks) >= 3:
@@ -275,6 +284,7 @@ class RuleStylistAgent:
                 saved_id, saved_name = s["id"], s["name"]
                 break
 
+        said = label_full[:1].lower() + label_full[1:]  # "date at Wonderbar"
         parts = []
         if tone == "serious":
             parts.append(
@@ -282,11 +292,11 @@ class RuleStylistAgent:
             )
         elif tone == "neutral":
             parts.append(
-                f"Here {'are' if len(looks) > 1 else 'is'} {len(looks)} look{'s' if len(looks) > 1 else ''} for {label_full.lower()}."
+                f"Here {'are' if len(looks) > 1 else 'is'} {len(looks)} look{'s' if len(looks) > 1 else ''} for {said}."
             )
         else:
             parts.append(
-                f"Ooh, {label_full.lower()}! Here {'are' if len(looks) > 1 else 'is'} {len(looks)} look{'s' if len(looks) > 1 else ''} from your wardrobe ✨"
+                f"Ooh, {said}! Here {'are' if len(looks) > 1 else 'is'} {len(looks)} look{'s' if len(looks) > 1 else ''} from your wardrobe ✨"
             )
         for lk in looks[:1]:
             for s in lk.stand_ins:

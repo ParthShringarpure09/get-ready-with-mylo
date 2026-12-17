@@ -3,7 +3,7 @@
   "photos": [
     {
       "file": "formalwear_test.jpeg",
-      "notes": "DRAFT labels written from the photo by Claude on 29 Nov 2026; Pa to verify. Colours are as a person sees them, not raw pixels (the photo has a warm cast).",
+      "notes": "Draft labels written from the photo on 29 Nov 2026; to be verified. Colours are as a person sees them, not raw pixels (the photo has a warm cast).",
       "garments": [
         {
           "name": "Navy pinstripe suit jacket",
@@ -49,7 +49,7 @@
     },
     {
       "file": "knits_and_jeans_on_bed.jpg",
-      "notes": "DRAFT labels by Claude, 29 Nov 2026; Pa to verify. Laid on a busy black-and-white floral duvet. Not garments to catalogue: striped towel (top right), sandals on someone's feet and dark trousers/bag at the left edge, plastic box.",
+      "notes": "Draft labels, 29 Nov 2026; to be verified. Laid on a busy black-and-white floral duvet. Not garments to catalogue: striped towel (top right), sandals on someone's feet and dark trousers/bag at the left edge, plastic box.",
       "garments": [
         {
           "name": "Light grey zip-through knit jacket",

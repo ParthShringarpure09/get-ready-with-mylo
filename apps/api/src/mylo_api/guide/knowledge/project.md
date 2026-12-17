@@ -35,8 +35,9 @@ stated gap), **Planned** (designed or announced, not built).
 | "Items like this one" from image embeddings | Partly built: optional per worker (needs the ML extra) |
 | Homepage with animated Mylo, and this guide chat | Built |
 | Golden-set evaluation harness for garment analysis | Built; the labelled set is still small (one photo) |
-| Personal Stylist: chat, styling brief, wardrobe-only outfits, validation, saved outfits, swaps, learning | Built (tested with a rule-based stand-in model; live model quality not yet measured) |
-| Mylo mascot poses for the Stylist | Partly built: states and transitions are wired to real events; the final pose artwork is still the layered homepage render |
+| Personal Stylist: a tool-using agent, up to three wardrobe-only looks, server-side validation, saved outfits, swaps, learning | Built (tested with a rule-based stand-in agent; live model quality not yet measured) |
+| Outfit shown on a mannequin (your own garments layered on a fixed figure) | Built |
+| Mylo pose artwork for the Stylist | Partly built: the Stylist shows Mylo and live status lines; final pose artwork not drawn yet |
 | Travel Suitcase (packing lists) | Planned. "Coming soon" page only |
 | Daily Fashion News | Planned. "Coming soon" page only |
 | Shopping lists, purchases, subscriptions | Planned. Tables exist in the approved design; unused |
@@ -82,8 +83,11 @@ Browser ── Next.js web app ──/api/*──▶ FastAPI API ──▶ Postg
   Stylist (full-page chat, outfit cards, saved outfits, style rules), and
   coming-soon pages for travel and news.
 - The Stylist streams each turn's progress with Server-Sent Events
-  (resumable by event id, with a polling fallback); a mascot state machine
-  maps pipeline events to poses, holding each for at least 600 ms.
+  (resumable by event id, with a polling fallback): every tool the agent
+  calls appears as a live status line ("Checking the Glasgow weather…").
+  Looks are flipped with tabs and shown on a mannequin: Mylo product images
+  are cut out of their white background in the browser (flood fill from
+  the edges) and layered in slot order.
 
 ### Backend (apps/api)
 - Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic v2 and
@@ -227,49 +231,44 @@ output schema has no fields for names, addresses or card or order numbers,
 so they can't come back. A test keeps it that way.
 
 ### Personal Stylist (the main feature)
-Every request, from "uni tomorrow" to a wedding, runs the same five steps
-as one background job; only the depth changes.
-1. **Understand** (structured output): occasion, venue, area, city, time,
-   vibe, tone (playful, neutral or serious) and at most one question, only
-   for what can't be looked up or inferred. The venue comes from
-   OpenStreetMap (Nominatim) and the weather from Open-Meteo for that place
-   and hour; each fact stores its source and fetch time, and "not found"
-   is an answer, never a guess. Stored as a `contexts` row.
-2. **Plan** (structured output): a styling brief written *before* looking
-   at the wardrobe: vibe, palette, a target per slot (ideal garment,
-   acceptable categories, colour families, priority), the plan B chain,
-   rules and tips. Stored and versioned in `styling_briefs`; a revision
-   supersedes, never overwrites.
-3. **Retrieve** (no model): slot by slot, in the user's own wardrobe only,
-   with a fallback ladder: exact, then same colour with a neighbouring
-   garment, then a neighbouring colour, then a rebalanced palette, then a
-   flagged gap. Garments that would have matched but can't be used are
-   reported apart: unavailable (laundry), excluded by the user, breaking a
-   rule, or uncertain (a heel height that isn't known). Ranking uses
-   pgvector cosine similarity where text vectors exist, formality, season
-   and learned preferences.
-4. **Style and validate**: the model picks from the retrieved candidates
-   only (its output schema is built per request with an enum of those ids)
-   and adds tuck, sleeves, explanation and tips. Then a deterministic
-   validator checks: every id is the user's, usable, in the right slot; the
-   outfit is complete; it suits the forecast; the user's hard rules hold
-   (highest heel, covered arms, colours avoided). On failure: one retry
-   with the problems, then a deterministic repair. An invalid outfit is
-   never shown.
-5. **Show and learn**: a separate persona prompt writes Mylo's message
-   (streamed) from the validated facts: playful only when the tone allows,
-   no stereotypes, proportion always positive, stand-ins named honestly,
-   missing pieces only as a separate "worth adding" note. Saves, swaps,
-   wears and dislikes are feedback events; colour preferences are inferred
-   from them with a confidence and kept apart from the user's stated rules.
+Mylo is a **tool-using agent** (Responses API, structured final answer),
+run as one background job per message.
+- **Tools, all scoped to the signed-in user:** style profile (hard rules
+  and learned colour preferences), wardrobe overview, wardrobe search
+  (filters plus ranking by meaning with pgvector text embeddings; pieces
+  that break a rule or are in the laundry are listed apart with the reason
+  in words), garment details, venue lookup (OpenStreetMap Nominatim),
+  weather for that place and hour (Open-Meteo; source and fetch time
+  stored), saved outfits, an outfit checker, and "remember for this chat"
+  (ruled-out pieces, stated rules).
+- **Method in the instructions:** rules first, look things up rather than
+  ask, search each slot from at least two angles, build up to three
+  genuinely different looks, run the checker on every look and fix what it
+  reports. **Dress first, ask after:** a missing detail becomes one
+  question at the end of the reply, never a gate before the outfits.
+- **The server has the last word:** a deterministic validator checks every
+  look (every id is the user's and usable, the outfit is complete, it suits
+  the forecast, the hard rules hold: highest heel, covered arms, colours
+  avoided). Failing looks go back to the agent once with the problems;
+  whatever still fails is dropped, and if nothing passes the user gets an
+  honest message. An invalid outfit is never shown.
+- **Voice and safety:** playful only when the occasion allows (serious
+  occasions get no jokes, and the server strips emoji), no stereotypes,
+  proportion only in positive terms, stand-ins named honestly, missing
+  pieces only as a "worth adding" note.
+- At most 10 tool rounds (the last forbids tools) and one review round;
+  about 5-12 calls on a cheaper model per reply, reserved on the spending
+  ledger before the job runs, with a daily limit per user.
 - Swaps are deterministic (no model call): only garments that keep the
-  outfit valid are offered.
+  outfit valid are offered. Saves, swaps, wears, "another look" and
+  dislikes are feedback events; colour preferences are inferred from them
+  with a confidence and kept apart from the user's stated rules.
 - Saved outfits snapshot their slots, so a garment deleted later is flagged
   instead of silently vanishing.
-- A visualisation (v1) is a flat-lay of the user's own garment pictures;
-  generating a whole-look image is a possible later, optional module.
-- Cost: about four calls on the cheaper models per look, reserved on the
-  spending ledger before the job runs, with a daily limit per user.
+- **Fixed during the rebuild:** the first version (understand, plan,
+  retrieve, style) crashed on every build once a text embedder was
+  configured, because it called a method the embedder doesn't have; the
+  tests had run without one. A regression test now runs with an embedder.
 
 ### This guide chat
 A separate endpoint with its own instructions and no tools: it can't see
@@ -320,10 +319,11 @@ run and missed in the next), which is why stability is measured.
 
 ## 6. Testing and quality
 
-- Over 270 automated backend tests (pytest) against a real PostgreSQL with
+- Over 330 automated backend tests (pytest) against a real PostgreSQL with
   pgvector, using fake AI providers. Opt-in live tests call the real models.
 - Browser tests (Playwright) for the main journeys: sign-up, homepage,
-  photos, review, wardrobe, chat, account.
+  photos, review, wardrobe, chat, account, and the Stylist (looks, tabs,
+  mannequin, swaps, saves, follow-ups, refresh mid-reply, phone layout).
 - Ruff for lint and formatting; TypeScript typecheck and production build.
 - A GitHub Actions workflow runs lint, the test suite, `pip-audit`,
   `npm audit` and both Docker image builds.
