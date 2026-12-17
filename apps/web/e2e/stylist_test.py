@@ -124,6 +124,14 @@ with sync_playwright() as p:
     expect(card.get_by_text("umbrella", exact=False)).to_be_visible()
     expect(card.locator(".oc-row .oc-pic")).to_have_count(5)
     expect(pg.locator(".sty-typing")).to_have_count(0)  # never stuck "thinking" after the reply
+    # The look on the mannequin: coat, top, trousers, both boots, belt; the coat comes off.
+    mq = card.locator(".mq")
+    expect(mq).to_be_visible()
+    expect(mq.locator(".mq-layer")).to_have_count(6)
+    mq.get_by_role("button", name="Take the coat off").click()
+    expect(mq.locator(".mq-layer")).to_have_count(5)
+    mq.get_by_role("button", name="Put the coat on").click()
+    expect(mq.locator(".mq-outer")).to_have_count(1)
     for chip in ("Another look", "More casual", "Dressier"):
         expect(last_mylo(pg).get_by_role("button", name=chip)).to_be_visible()
     expect(pg.get_by_role("button", name="Yes, build it")).to_have_count(0)
@@ -233,6 +241,7 @@ with sync_playwright() as p:
     say(pg3, "Date at Wonderbar in Glasgow tonight at 9pm")
     expect(shown_card(pg3)).to_be_visible(timeout=25000)
     expect(pg3.get_by_role("tab")).to_have_count(3)
+    expect(shown_card(pg3).locator(".mq-stage")).to_be_visible()
     pg3.wait_for_timeout(400)
     pg3.screenshot(path=S + "5-phone-looks.png")
 

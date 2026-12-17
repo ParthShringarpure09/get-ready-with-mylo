@@ -253,10 +253,15 @@ function Shape({ kind, d }: { kind: string; d: { line: string; detail: string } 
   }
 }
 
-export function GarmentArt({ kind, hex, className }: { kind: string; hex: string; className?: string }) {
+export function GarmentArt({ kind, hex, className, stretch = false }: {
+  kind: string; hex: string; className?: string;
+  /** Fill the box instead of keeping the square (the stylist's mannequin). */
+  stretch?: boolean;
+}) {
   const d = shade(hex);
   return (
-    <svg viewBox="0 0 100 100" className={className ?? "garment-art"} aria-hidden="true">
+    <svg viewBox="0 0 100 100" className={className ?? "garment-art"} aria-hidden="true"
+      preserveAspectRatio={stretch ? "none" : undefined}>
       <g fill={hex} stroke={d.line} strokeWidth={1.6} strokeLinejoin="round">
         <Shape kind={kind} d={d} />
       </g>

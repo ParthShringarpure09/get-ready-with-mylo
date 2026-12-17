@@ -1,8 +1,8 @@
 "use client";
 
-// The outfit, as Mylo shows it in the chat and in Saved outfits: a row of
-// your own garment pictures with their names, why it works, tips, and
-// Save / Swap / Another look. Only garments from your wardrobe appear here;
+// The outfit, as Mylo shows it in the chat and in Saved outfits: the look
+// on a mannequin beside your own garment pictures with their names, why it
+// works, tips, and Save / Swap / Another look. Only garments from your wardrobe appear here;
 // "worth adding" ideas are shown outside the card.
 
 import Link from "next/link";
@@ -11,6 +11,7 @@ import { api, Item } from "@/lib/api";
 import { Gap, Outfit, OutfitSlot, SLOT_LABEL, Slot, stylistApi } from "@/lib/stylist";
 import { ItemThumb } from "../ItemImage";
 import { Check, Close } from "../Icons";
+import { Mannequin } from "./Mannequin";
 
 const itemCache = new Map<string, Item>();
 
@@ -119,13 +120,18 @@ export function OutfitCard({ outfit, onSave, onSwapped, onAnother, busy, compact
     <article className={`oc${compact ? " oc-compact" : ""}`} aria-label={`Outfit${outfit.name ? `: ${outfit.name}` : ""}`}>
       <div className="oc-body">
         {outfit.name && <h3 className="oc-name">{outfit.name}</h3>}
-        <ul className="oc-row">
-          {outfit.slots.map((s) => (
-            <Piece key={s.item_id} slot={s} item={items[s.item_id]}
-              onSwap={!compact && !s.missing ? () => setSwapping(s.slot) : undefined} />
-          ))}
-        </ul>
-        {hints.length > 0 && <div className="oc-hints">{hints.map((h) => <span key={h}>{h}</span>)}</div>}
+        <div className="oc-top">
+          <Mannequin slots={outfit.slots} items={items} label={outfit.name ?? outfit.look_name ?? undefined} />
+          <div className="oc-side">
+            <ul className="oc-row">
+              {outfit.slots.map((s) => (
+                <Piece key={s.item_id} slot={s} item={items[s.item_id]}
+                  onSwap={!compact && !s.missing ? () => setSwapping(s.slot) : undefined} />
+              ))}
+            </ul>
+            {hints.length > 0 && <div className="oc-hints">{hints.map((h) => <span key={h}>{h}</span>)}</div>}
+          </div>
+        </div>
         {swapping && <SwapSheet outfit={outfit} slot={swapping} onPick={pick} onClose={() => setSwapping(null)} />}
         {outfit.explanation && (
           <p className="oc-why"><b>Why it works</b>{outfit.explanation}</p>

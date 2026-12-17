@@ -193,6 +193,11 @@ provenance (USER_STATED, INFERRED; confidence 0-1); taxonomy v1 gains
 - `styling_briefs` is no longer written (the agent keeps no separate
   brief); the table stays for older chats.
 - Final pose artwork (script ready, needs a run and your approval).
-- A generated whole-look image (optional, later).
+- A generated whole-look image (optional, later). Today each look is shown
+  on a fixed mannequin (`Mannequin.tsx`): Mylo product images are cut out
+  of their white background in the browser (flood fill from the edges, so
+  white garments keep their white) and layered in slot order; garments
+  without one are drawn as their illustration in their colour. Jewellery
+  and other small accessories aren't drawn; the coat can be taken off.
 - Heel height for existing garments is unknown until re-analysed or set by
   hand; under a heel limit, "Heels" without a height are not used.
