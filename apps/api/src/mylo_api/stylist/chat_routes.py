@@ -35,7 +35,7 @@ class TextIn(BaseModel):
 class ActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    type: Literal["accept", "another_look", "reject"]
+    type: Literal["another_look", "reject"]
 
 
 class SwapIn(BaseModel):

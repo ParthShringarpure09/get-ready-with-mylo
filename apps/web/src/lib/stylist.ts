@@ -16,7 +16,7 @@ export interface Gap {
 }
 export interface Outfit {
   id: string; name: string | null; status: string; created_at: string; saved_at: string | null;
-  last_worn_at: string | null; occasion: string | null; slots: OutfitSlot[]; missing: number;
+  last_worn_at: string | null; occasion: string | null; look_name?: string | null; slots: OutfitSlot[]; missing: number;
   explanation: string | null; tips: string[]; gaps: Gap[]; notes: string[];
   visualisation: { tuck?: string; sleeves?: string; layers_open?: boolean; notes?: string[] };
   brief_id: string | null; session_id: string | null;
@@ -24,11 +24,12 @@ export interface Outfit {
 export interface StylistMessage {
   id: string; role: "user" | "mylo"; content: string; created_at: string;
   payload: {
-    quick?: string[]; question?: boolean; outfit_id?: string; error?: boolean; action?: string;
+    quick?: string[]; question?: boolean; outfit_id?: string; outfit_ids?: string[]; error?: boolean; action?: string;
     link?: { href: string; label: string }; rule_offer?: Partial<StyleRules>;
     saved_hint?: { id: string; name: string | null } | null;
   } | null;
   outfit?: Outfit | null;
+  outfits?: Outfit[];  // the looks this message shows, best first
 }
 export interface StylistSession {
   id: string; title: string | null; updated_at: string; messages: StylistMessage[];
@@ -49,7 +50,7 @@ export const stylistApi = {
   create: () => api<StylistSession>("/stylist/sessions", { method: "POST" }),
   send: (id: string, text: string) =>
     api<{ message: StylistMessage; turn_id: string }>(`/stylist/sessions/${id}/messages`, { method: "POST", body: json({ text }) }),
-  act: (id: string, type: "accept" | "another_look" | "reject") =>
+  act: (id: string, type: "another_look" | "reject") =>
     api<{ message: StylistMessage; turn_id: string }>(`/stylist/sessions/${id}/actions`, { method: "POST", body: json({ type }) }),
   swapOptions: (outfitId: string, slot: Slot) =>
     api<{ id: string; title: string; category: string; colour: string | null }[]>(`/stylist/outfits/${outfitId}/swap-options?slot=${slot}`),

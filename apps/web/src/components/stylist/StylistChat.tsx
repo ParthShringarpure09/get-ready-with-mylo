@@ -20,8 +20,10 @@ import { SavedOutfits } from "./SavedOutfits";
 import { StyleRules } from "./StyleRules";
 
 const CHIPS = ["Night out", "Uni tomorrow", "Job interview"];
-const ACTIONS: Record<string, "accept" | "reject" | "another_look"> = {
-  "Yes, build it": "accept", "Something different": "reject", "Another look": "another_look",
+// Buttons that are feedback on the looks shown (they teach Mylo); any other
+// chip is sent as a message.
+const ACTIONS: Record<string, "reject" | "another_look"> = {
+  "Something different": "reject", "Another look": "another_look",
 };
 // New pose art, when it exists; the current Mylo otherwise.
 const HERO = { src: "/mylo/mylo-thinking.png", fallback: "/mylo/mylo.webp" };
@@ -122,29 +124,61 @@ export function StylistChat() {
 
   useTurnStream(turnId, onEvent, onEnd);
 
+  const lastLooks = session?.messages[session.messages.length - 1]?.outfits?.length ?? 0;
+
   // Stay pinned to the newest message as content grows (pictures loading,
   // text streaming), unless the reader has scrolled up.
   const stick = useRef(true);
+  const anchored = useRef(false);  // reading a reply with looks from its top: don't pin
   const inner = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = thread.current, content = inner.current;
     if (!el || !content) return;
     const onScroll = () => { stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140; };
-    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => { if (stick.current && !anchored.current) el.scrollTop = el.scrollHeight; });
     el.addEventListener("scroll", onScroll, { passive: true });
     ro.observe(content);
     return () => { el.removeEventListener("scroll", onScroll); ro.disconnect(); };
   });
   useEffect(() => {
+    const el = thread.current;
+    if (!el) return;
+    // A reply with looks is long: start reading at its top (Mylo's message
+    // and the look tabs), not at the bottom of the card.
+    const last = session?.messages[session.messages.length - 1];
+    // The live message carries the look ids; the looks themselves arrive
+    // when the chat reloads at the end of the turn.
+    const hasLooks = last?.role === "mylo" && !!(last.payload?.outfit_ids?.length || last.payload?.outfit_id);
+    const node = hasLooks ? el.querySelector<HTMLElement>(`[data-mid="${last!.id}"]`) : null;
+    if (node) {
+      anchored.current = true;
+      // Jump, not glide: a smooth scroll passes "near the bottom" on its way,
+      // which would switch pinning back on while the pictures load.
+      // Layout position (offsetTop ignores the message's slide-in transform).
+      let y = 0;
+      for (let n: HTMLElement | null = node; n && n !== el; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+      el.scrollTop = Math.max(0, y - 12);
+      return;
+    }
+    anchored.current = false;
     stick.current = true;
-    thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
-  }, [session?.messages.length, busy]);
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [session?.messages.length, busy, lastLooks]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A chat being created ("New chat", or the first message): anything sent
+  // meanwhile waits for it, so it never lands in the previous chat.
+  const creating = useRef<Promise<StylistSession> | null>(null);
+  const createSession = (): Promise<StylistSession> => {
+    if (!creating.current) {
+      creating.current = stylistApi.create()
+        .then((s) => { setSession(s); return s; })
+        .finally(() => { creating.current = null; });
+    }
+    return creating.current;
+  };
   const ensureSession = async (): Promise<StylistSession> => {
-    if (session) return session;
-    const s = await stylistApi.create();
-    setSession(s);
-    return s;
+    if (creating.current) return creating.current;
+    return session ?? createSession();
   };
 
   const start = (msg: StylistMessage, turn: string) => {
@@ -181,7 +215,9 @@ export function StylistChat() {
   const newChat = async () => {
     if (busy) return;
     setError(null);
-    try { setSession(await stylistApi.create()); } catch (e) { fail(e); }
+    const before = session;
+    setSession(null);  // the welcome straight away
+    try { await createSession(); } catch (e) { setSession(before); fail(e); }
   };
 
   const onSwapped = () => { if (session) load(session.id).catch(() => undefined); };
@@ -284,22 +320,51 @@ function Message({ m, shared, last, busy, onQuick, onSaved, onSwapped, onRules }
 }) {
   if (m.role === "user") return <div className="sty-msg user"><div className="sty-bubble">{m.content}</div></div>;
   const p = m.payload ?? {};
+  const looks = m.outfits ?? (m.outfit ? [m.outfit] : []);
+  const wanted = p.outfit_ids?.length ?? (p.outfit_id ? 1 : 0);
   return (
-    <div className="sty-msg mylo">
+    <div className="sty-msg mylo" data-mid={m.id}>
       <Face shared={shared} />
       <div className="sty-stack">
         <div className={`sty-bubble${p.error ? " err" : ""}`}><RichText text={m.content} /></div>
-        {m.outfit && (
-          <OutfitCard outfit={m.outfit} busy={busy} onSave={onSaved} onSwapped={onSwapped}
-            onAnother={last ? () => onQuick("Another look") : undefined} />
+        {looks.length > 0 && <Looks looks={looks} busy={busy} onSave={onSaved} onSwapped={onSwapped} />}
+        {wanted > looks.length && (
+          <p className="sty-muted">{looks.length ? "One of these looks was deleted." : "This outfit was deleted."}</p>
         )}
-        {p.outfit_id && m.outfit === null && <p className="sty-muted">This outfit was deleted.</p>}
         {p.saved_hint && <a className="sty-hint" href="#saved">Your &lsquo;{p.saved_hint.name}&rsquo; look would work here too</a>}
         {p.link && <Link className="sty-link" href={p.link.href}>{p.link.label}</Link>}
         {p.rule_offer && <button className="sty-link" onClick={() => onRules(p.rule_offer!)}>Save to my style rules</button>}
-        {last && p.quick && p.quick.length > 0 && !m.outfit && (
-          <div className="sty-chips left">{p.quick.map((q) => <button key={q} className="sty-chip" onClick={() => onQuick(q)}>{q}</button>)}</div>
+        {last && p.quick && p.quick.length > 0 && (
+          <div className="sty-chips left">{p.quick.map((q) => <button key={q} className="sty-chip" disabled={busy} onClick={() => onQuick(q)}>{q}</button>)}</div>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Up to three looks: flip between them with the tabs. */
+function Looks({ looks, busy, onSave, onSwapped }: {
+  looks: Outfit[]; busy: boolean; onSave: () => void; onSwapped: (o: Outfit) => void;
+}) {
+  const [i, setI] = useState(0);
+  const at = Math.min(i, looks.length - 1);
+  const label = (o: Outfit, n: number) => o.name || o.look_name || `Look ${n + 1}`;
+  return (
+    <div className="sty-looks">
+      {looks.length > 1 && (
+        <div className="sty-look-tabs" role="tablist" aria-label="Looks">
+          {looks.map((o, n) => (
+            <button key={o.id} role="tab" aria-selected={n === at} className={`sty-look-tab${n === at ? " on" : ""}`}
+              onClick={() => setI(n)}>
+              <span className="n">{n + 1}</span>{label(o, n)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div role={looks.length > 1 ? "tabpanel" : undefined}>
+        <OutfitCard key={looks[at].id}
+          outfit={{ ...looks[at], name: looks.length > 1 ? null : looks[at].name || looks[at].look_name || null }}
+          busy={busy} onSave={onSave} onSwapped={onSwapped} />
       </div>
     </div>
   );

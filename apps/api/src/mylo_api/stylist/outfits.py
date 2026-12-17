@@ -85,7 +85,8 @@ def saved(db: Session, user_id: uuid.UUID) -> list[Outfit]:
 
 
 def default_name(outfit: Outfit) -> str:
-    occasion = (outfit.details or {}).get("occasion") or "My look"
+    d = outfit.details or {}
+    occasion = d.get("look_name") or d.get("occasion") or "My look"
     return occasion[:1].upper() + occasion[1:80]
 
 
@@ -164,6 +165,7 @@ def view(db: Session, outfit: Outfit) -> dict[str, Any]:
         "saved_at": outfit.saved_at.isoformat() if outfit.saved_at else None,
         "last_worn_at": outfit.last_worn_at.isoformat() if outfit.last_worn_at else None,
         "occasion": d.get("occasion"),
+        "look_name": d.get("look_name"),
         "slots": shown,
         "missing": sum(1 for s in shown if s["missing"]),
         "explanation": d.get("explanation"),

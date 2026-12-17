@@ -1,61 +1,82 @@
 # Personal Stylist
 
-**Status:** Implemented 30 Nov 2026. Tested end to end with a rule-based
-stand-in model, a fake map and fake weather (API tests and a browser test).
-The OpenAI model path, OpenStreetMap and Open-Meteo calls follow the same
-interfaces but haven't been run live yet.
+**Status:** Implemented 30 Nov 2026; rebuilt as a tool-using agent on
+17 Dec 2026. Tested end to end with a rule-based stand-in agent that drives
+the real tools, a fake map and fake weather (API tests and a browser test);
+the OpenAI loop is tested against a scripted client. Not yet tuned on live
+runs with real wardrobes.
 
 **Code:** `apps/api/src/mylo_api/stylist/`, `apps/web/src/components/stylist/`,
 `apps/web/src/lib/stylist.ts`, `apps/web/src/lib/mascot.ts`
 **Migration:** `b8d0f2a4c6e8_personal_stylist`
 
-The Stylist page is a full-page chat. The user names an occasion; Mylo asks
-at most one question, pitches a direction in words, and on "yes" builds the
-outfit from the user's own wardrobe. The look appears as a card (flat-lay of
-the user's garment pictures, slot rows, why it works, tips) with Save, Swap
-and Another look. Saved outfits live on the same page (linked from
-Wardrobe).
+The Stylist page is a chat. The user names an occasion and Mylo goes to
+work with his tools: style rules, the wardrobe (searched from several
+angles), the venue and forecast, saved looks, and the outfit checker. He
+answers with up to three genuinely different looks, flipped with tabs, each
+a card of the user's own garment pictures with why it works and tips, plus
+Save and Swap. Dress first, ask after: a missing detail becomes one question
+at the end of the reply, never a gate before it. "Another look", "More
+casual" and "Dressier" follow each reply. Saved outfits live on the same
+page (linked from Wardrobe).
 
 ## The hard rule
 
 Every outfit uses only garments saved in this user's wardrobe, by id:
 
-- retrieval only looks at the user's garments;
-- the style step's output schema is built per request with an enum of the
-  retrieved ids (the model can't name anything else);
-- the deterministic validator rejects any id that isn't this user's
-  (another user's, deleted, or made up all look the same: `not_owned`).
+- every tool only sees the user's garments;
+- the server reviews the agent's answer: each look must pass the
+  deterministic validator (which rejects any id that isn't this user's:
+  another user's, deleted, or made up all look the same, `not_owned`).
+  Failing looks go back to the agent once with the problems; whatever still
+  fails is dropped, and if every look fails the user gets an honest message
+  instead.
 
 Missing pieces appear only as `gaps` (shown as notes, never in the card's
 slots or the flat-lay) and an optional "Worth adding to your wardrobe" line.
 A wardrobe too small for a full outfit gets a friendly message and a link
 to the Wardrobe page, never padding.
 
-## Pipeline (one STYLING_TURN job per message)
+## The agent (one STYLING_TURN job per message)
 
-| Step | Model? | What | Mascot state, status line |
-| --- | --- | --- | --- |
-| Understand | yes (structured) | intent, occasion, venue, area, city, time, vibe, tone, one question at most | `researching` |
-| Look up | no | venue via OpenStreetMap Nominatim; forecast via Open-Meteo for that place and hour; source and fetch time stored; `contexts` row | `researching`, "Checking the Glasgow weather…" |
-| Plan | yes (structured) | the styling brief, before seeing the wardrobe; stored in `styling_briefs` (versioned) | `crafting`, "Sketching your look…" |
-| Retrieve | no | per slot: exact, adjacent garment, adjacent colour, rebalanced, gap; blocked reasons kept apart | `searching`, "Raiding your wardrobe…"; `hmm` on a gap |
-| Style + validate | yes (structured), then code | model picks from candidates; validator checks ownership, structure, weather, hard rules; one retry with problems; deterministic repair | `tailoring`, "Adding the finishing touches…" |
-| Show | yes (streamed text) | persona writes the message from validated facts; outfit saved as GENERATED | `reveal`, "Here's your look ✨" |
+`pipeline.Turn` gives the agent the chat (last 14 messages, with the looks
+each reply showed) and a context note (now, time zone, wearable garment
+count, occasion/place/forecast so far, the looks on screen, questions
+already asked, the button pressed). The agent (`model.OpenAIStylistAgent`,
+OpenAI Responses API, `store=False`, encrypted reasoning passed between
+rounds) calls tools until it answers with `AgentAnswer` (`schemas.py`):
+`message`, up to three `looks` (name, item ids, why, tips, how to wear,
+stand-ins), `worth_adding`, an optional `question`, `occasion`, `tone`,
+`saved_outfit_id`. At most 10 tool rounds; the last round forbids tools.
 
-Intents: `new_request`, `answer` (to the question), `accept` (build),
-`reject` / `another_look` (a different outfit, avoiding the last look's
-garments; DISLIKED recorded on reject), `change` (revise the brief; rebuild
-if an outfit was shown), `rule` (applies in this chat, offered for saving).
-Buttons ("Yes, build it", "Something different", "Another look") skip the
-understand step.
+| Tool (`tools.py`) | What | Status line |
+| --- | --- | --- |
+| `get_style_profile` | hard rules, notes, learned colour preferences, what's ruled out in this chat | "Reading your style rules…" |
+| `wardrobe_overview` | wearable counts per slot by category and colour | "Taking stock of your wardrobe…" |
+| `search_wardrobe` | filters (slot, categories, colours, formality, season, exclude) + ranking by meaning (pgvector text embeddings) and words; items that break a rule or are unavailable are listed apart with the reason in words | "Looking through your coats and jackets…" |
+| `get_garments` | full facts for ids: sleeves/arms, seasons, heel, usable or why not | "Taking a closer look…" |
+| `find_place` | OpenStreetMap Nominatim | "Looking up Wonderbar…" |
+| `get_weather` | Open-Meteo for that place and hour (a date alone: midday, labelled); stored with source in `contexts`; used by `check_outfit` | "Checking the Glasgow weather…" |
+| `get_saved_outfits` | saved looks with their garments | "Checking your saved looks…" |
+| `check_outfit` | the validator on a set of ids (slots from categories) | "Checking look 1 against your rules…" |
+| `remember_for_this_chat` | garments ruled out, a stated rule (heel, arms, colours): applies now, offered for saving | "Noted…" |
+
+The instructions (`prompts.py`, `stylist-agent-v1`) carry both the method
+(rules first, look things up, search from two angles, three different
+looks, check every look) and Mylo's voice (two to four sentences, British
+English, playful only for playful occasions, calm with no emoji for serious
+ones, stand-ins named honestly, no stereotypes, proportion only in positive
+terms, never mentions AI). The server also strips emoji from serious-tone
+replies.
+
+Each passing look is saved as a GENERATED outfit (`details.look_name`,
+explanation, tips, gaps from stand-ins, worth adding, warnings as notes,
+how to wear, weather line, prompt and model). Buttons: "Another look"
+(neutral ANOTHER_LOOK feedback) and "Something different" (DISLIKED, updates
+learning) are actions; other chips are sent as messages.
 
 **Never guessed:** no place, no weather; a date without a time is forecast
 for midday and labelled so; beyond 16 days, "no forecast yet".
-
-**Persona** (`persona.py`) is separate from the styling prompts
-(`prompts.py`): playful only when the tone is playful (serious occasions get
-none), one opener at most, never about anyone else's looks, no stereotypes,
-proportion only in positive terms, stand-ins named honestly.
 
 ## Validation (`validate.py`)
 
@@ -86,9 +107,9 @@ sleeves when arms must be covered, cold with no coat owned.
 | Method | Path | |
 | --- | --- | --- |
 | GET / POST | `/stylist/sessions` | list / start a chat |
-| GET | `/stylist/sessions/{id}` | messages (outfit cards live-checked) and the running turn, if any |
+| GET | `/stylist/sessions/{id}` | messages (each with its `outfits`, live-checked) and the running turn, if any |
 | POST | `/stylist/sessions/{id}/messages` | `{text}` -> 202 `{message, turn_id}`; 409 if a turn is running |
-| POST | `/stylist/sessions/{id}/actions` | `{type: accept \| another_look \| reject}` |
+| POST | `/stylist/sessions/{id}/actions` | `{type: another_look \| reject}`; 409 before any looks |
 | GET | `/stylist/turns/{id}/events` | Server-Sent Events (`status`, `delta`, `message`, `done`); resumable with `Last-Event-ID` or `?after=`; `?stream=false` returns JSON (polling fallback) |
 | GET | `/stylist/outfits/{id}/swap-options?slot=` | garments that keep the outfit valid |
 | POST | `/stylist/outfits/{id}/swap` | `{slot, item_id}`; deterministic, no model |
@@ -98,7 +119,9 @@ sleeves when arms must be covered, cold with no coat owned.
 
 ## Mascot
 
-`lib/mascot.ts` maps states (`idle`, `listening`, `researching`,
+Status events still carry a state (`researching`, `searching`,
+`tailoring`, `reveal`, `oops`); the chat shows the line next to the typing
+dots. `lib/mascot.ts` maps states (`idle`, `listening`, `researching`,
 `crafting`, `searching`, `hmm`, `tailoring`, `reveal`, `celebrate`, `oops`)
 to poses. States come from server status events (and the user's own
 actions: typing is `listening`, saving is `celebrate`), never timers. Each
@@ -125,10 +148,9 @@ uv run python -m mylo_api.worker --kinds STYLING_TURN --poll 0.3
 
 | Setting | Default | |
 | --- | --- | --- |
-| `MYLO_OPENAI_STYLIST_MODEL` | chat model | understand / plan / style |
-| `MYLO_OPENAI_STYLIST_REPLY_MODEL` | stylist model | Mylo's messages |
+| `MYLO_OPENAI_STYLIST_MODEL` | chat model | the agent (about 5-12 calls a reply) |
 | `MYLO_STYLIST_TURNS_PER_USER_PER_DAY` | 60 | |
-| `MYLO_AI_COST_STYLING_TURN_USD` | 0.015 | reserved when the message is accepted |
+| `MYLO_AI_COST_STYLING_TURN_USD` | 0.015 | reserved when the message is accepted; re-measure after live runs (the agent makes more calls than the old pipeline) |
 | `MYLO_STYLIST_TIMEZONE` | Europe/London | reading "tonight at 9" |
 | `MYLO_OSM_USER_AGENT` | app name + repo URL | required by OpenStreetMap's usage policy |
 | `MYLO_STYLIST_LOOKUPS_ENABLED` | true | off = no venue or weather calls |
@@ -149,18 +171,27 @@ provenance (USER_STATED, INFERRED; confidence 0-1); taxonomy v1 gains
 
 - `tests/test_stylist_core.py`: validator, style rules with history, saved
   outfits (missing garments flagged), privacy.
-- `tests/test_stylist_chat.py`: both acceptance scenarios, tiny and empty
-  wardrobes, serious occasion, rejection, refresh mid-turn (resume, SSE),
-  swaps and learning, saved-outfit suggestion, rules stated in chat, model
-  misbehaviour (schema + repair), a failed turn, privacy.
-- `apps/web/e2e/stylist_test.py`: the same journeys in the browser.
-- `tests/stylist_fakes.py`: the stand-in model, map and weather (also used
+- `tests/test_stylist_tools.py`: every tool (filters, rules and
+  availability with reasons, other users' garments invisible, weather feeds
+  the checker, chat rules), strict tool schemas, bad calls, and the OpenAI
+  loop against a scripted client (tool rounds, review round, cap, errors).
+- `tests/test_stylist_chat.py`: looks first with the question after, rules
+  holding, tiny/empty wardrobes, no occasion, serious tone, another look and
+  "something different", "no jeans", refresh mid-turn (resume, SSE), swaps
+  and learning, saved-outfit suggestion, rules stated in chat, a misbehaving
+  model (reviewed, then dropped), every look failing, search with
+  embeddings, a failed turn, privacy.
+- `apps/web/e2e/stylist_test.py`: the same journeys in the browser, with
+  tabs between looks, on desktop and phone.
+- `tests/stylist_fakes.py`: the stand-in agent, map and weather (also used
   by `scripts/fake_worker.py`).
 
 ## Not done yet
 
-- Live run with the real models, map and weather; prompt tuning on real
-  wardrobes; a golden set for outfit quality.
+- Prompt tuning on live runs with real wardrobes; a golden set for outfit
+  quality; measured cost per reply.
+- `styling_briefs` is no longer written (the agent keeps no separate
+  brief); the table stays for older chats.
 - Final pose artwork (script ready, needs a run and your approval).
 - A generated whole-look image (optional, later).
 - Heel height for existing garments is unknown until re-analysed or set by

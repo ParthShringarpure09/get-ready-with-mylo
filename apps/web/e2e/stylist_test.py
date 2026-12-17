@@ -1,4 +1,5 @@
-"""Browser test: the Personal Stylist acceptance cases (30 Nov 2026 brief).
+"""Browser test: the Personal Stylist as an agent: looks first (up to three,
+flipped with tabs), the question after, swaps, saves, follow-ups.
 
 Needs the web app (3000), apps/api/scripts/fake_api.py (8001) and
 apps/api/scripts/fake_worker.py (its stylist is the rule-based stand-in with
@@ -84,6 +85,11 @@ def wait_idle(pg):
     expect(pg.get_by_label("Message to Mylo, your stylist")).to_be_enabled(timeout=25000)
 
 
+def shown_card(pg):
+    """The look currently on screen in the latest reply with looks."""
+    return pg.locator(".sty-looks").last.locator(".oc")
+
+
 def outfit_titles(card):
     return [t.strip() for t in card.locator(".oc-row a.oc-name-text").all_inner_texts()]
 
@@ -92,8 +98,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME) if CHROME else p.chromium.launch()
     errors: list[str] = []
 
-    # 1. Date at Wonderbar: asks only the time, real lookups, warm neutrals,
-    #    flagged camel-coat fallback, coat tip; save; swap; another look.
+    # 1. Date at Wonderbar: looks straight away (no "build it" step), the
+    #    one question after them, the camel-coat stand-in, tabs between looks.
     pg = sign_up(b)
     pg.on("pageerror", lambda e: errors.append(str(e)))
     stock(pg, DATE)
@@ -104,47 +110,61 @@ with sync_playwright() as p:
     pg.screenshot(path=S + "0-welcome.png")
     expect(pg.get_by_role("dialog", name="Mylo, your wardrobe assistant")).to_have_count(0)
     say(pg, "I've got a date at Wonderbar in Glasgow on Friday!")
-    expect(last_mylo(pg)).to_contain_text("What time's the date?", timeout=20000)
-    wait_idle(pg)
-    say(pg, "9pm")
-    expect(pg.get_by_role("button", name="Yes, build it")).to_be_visible(timeout=20000)
-    expect(last_mylo(pg)).to_contain_text("Warm neutrals")
-    pg.get_by_role("button", name="Yes, build it").click()
     expect(pg.locator(".sty-hero")).to_have_count(0)  # Mylo is now the avatar beside replies
-    card = pg.locator(".oc").last
+    card = shown_card(pg)
     expect(card).to_be_visible(timeout=25000)
+    expect(last_mylo(pg)).to_contain_text("What time's the date?")
+    expect(last_mylo(pg)).to_contain_text("You don't have a camel overcoat, so I used your navy wool overcoat.")
+    tabs = pg.get_by_role("tab")
+    expect(tabs).to_have_count(3)
+    expect(tabs.first).to_have_attribute("aria-selected", "true")
     titles = outfit_titles(card)
     assert titles == ["Navy wool overcoat", "Cream cashmere jumper", "Chocolate wool trousers", "Tan suede chelsea boots", "Brown leather belt"], titles
-    expect(last_mylo(pg)).to_contain_text("You don't have a camel overcoat, so I used your navy wool overcoat.")
     expect(card.get_by_text("Offer your coat", exact=False)).to_be_visible()
     expect(card.get_by_text("umbrella", exact=False)).to_be_visible()
     expect(card.locator(".oc-row .oc-pic")).to_have_count(5)
     expect(pg.locator(".sty-typing")).to_have_count(0)  # never stuck "thinking" after the reply
+    for chip in ("Another look", "More casual", "Dressier"):
+        expect(last_mylo(pg).get_by_role("button", name=chip)).to_be_visible()
+    expect(pg.get_by_role("button", name="Yes, build it")).to_have_count(0)
     pg.wait_for_timeout(400)
     pg.screenshot(path=S + "1-date.png")
 
+    tabs.nth(1).click()
+    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    second = outfit_titles(shown_card(pg))
+    assert second != titles and "Navy wool overcoat" in second, second
+    pg.screenshot(path=S + "1b-second-look.png")
+    tabs.first.click()
+
+    card = shown_card(pg)
     card.get_by_role("button", name="Save").click()
     expect(card.get_by_role("button", name="Saved")).to_be_visible()
     expect(pg.locator(".so-tile")).to_have_count(1)
 
     card.get_by_role("button", name="Swap Cream cashmere jumper").click()
     pg.get_by_role("dialog", name="Swap the top").get_by_role("button", name="Camel knit polo").click()
-    swapped = pg.locator(".oc").last
-    expect(swapped.get_by_role("link", name="Camel knit polo")).to_be_visible(timeout=10000)
-    expect(last_mylo(pg)).to_contain_text("Swapped in your camel knit polo")
-    swapped_titles = outfit_titles(swapped)
+    expect(last_mylo(pg)).to_contain_text("Swapped in your camel knit polo", timeout=10000)
+    expect(shown_card(pg).get_by_role("link", name="Camel knit polo")).to_be_visible()
 
+    # The answer: the 9pm forecast, fresh looks, no second question.
     wait_idle(pg)
-    say(pg, "Hmm, not feeling it, something else?")
-    expect(pg.locator(".oc")).to_have_count(3, timeout=25000)
-    assert outfit_titles(pg.locator(".oc").last) != swapped_titles
+    say(pg, "9pm")
+    expect(pg.locator(".sty-looks")).to_have_count(3, timeout=25000)
+    assert "What time" not in last_mylo(pg).inner_text()
+
+    # A follow-up in words.
+    wait_idle(pg)
+    last_mylo(pg).get_by_role("button", name="More casual").click()
+    expect(pg.locator(".sty-msg.user").last).to_have_text("More casual")
+    expect(pg.locator(".sty-looks")).to_have_count(4, timeout=25000)
 
     # Refresh mid-conversation: the chat and the running turn come back.
     wait_idle(pg)
-    pg.get_by_role("button", name="Another look").last.click()
+    last_mylo(pg).get_by_role("button", name="Another look").click()
     pg.reload()
     expect(pg.locator(".sty-msg.user").last).to_have_text("Another look")
-    expect(pg.locator(".oc")).to_have_count(4, timeout=25000)
+    expect(pg.locator(".sty-looks")).to_have_count(5, timeout=25000)
 
     # Saved outfits: rename, wear again, and a deleted garment is flagged.
     tile = pg.locator(".so-tile").first
@@ -167,8 +187,7 @@ with sync_playwright() as p:
     expect(pg.locator(".so-tile").first).to_contain_text("no longer in your wardrobe")
     pg.screenshot(path=S + "2-saved.png", full_page=True)
 
-    # 2. Girls' night: only the theme question, heel and arms rules, burgundy
-    #    fallbacks to all black + metallic, crossbody bag, umbrella tip.
+    # 2. Girls' night: heel and arms rules hold, and Mylo says why.
     pg2 = sign_up(b)
     pg2.on("pageerror", lambda e: errors.append(str(e)))
     stock(pg2, GIRLS)
@@ -180,17 +199,13 @@ with sync_playwright() as p:
     rules.get_by_role("button", name="Save rules").click()
     expect(rules).to_have_count(0, timeout=5000)
     say(pg2, "Girls' night in Merchant City on Saturday at 8pm")
-    expect(last_mylo(pg2)).to_contain_text("Is there a theme or a colour for the group?", timeout=20000)
-    wait_idle(pg2)
-    say(pg2, "No theme, just dressy")
-    pg2.get_by_role("button", name="Yes, build it").click(timeout=20000)
-    card = pg2.locator(".oc").last
+    card = shown_card(pg2)
     expect(card).to_be_visible(timeout=25000)
     titles = outfit_titles(card)
     assert "Black long-sleeve bodysuit" in titles and "Silver crossbody bag" in titles, titles
     assert "Black stiletto heels" not in titles and "Plum satin camisole" not in titles, titles
     assert "Black block-heel ankle boots" in titles, titles
-    expect(card.get_by_text("Plum satin camisole is bare-armed, and you like your arms covered", exact=False)).to_be_visible()
+    expect(last_mylo(pg2)).to_contain_text("Plum satin camisole is bare-armed, and you like your arms covered")
     expect(card.get_by_text("umbrella", exact=False)).to_be_visible()
     pg2.screenshot(path=S + "3-girls-night.png")
 
@@ -198,20 +213,28 @@ with sync_playwright() as p:
     wait_idle(pg2)
     pg2.get_by_role("button", name="New chat").click()
     say(pg2, "I have a funeral on Thursday at 11am in Glasgow")
-    expect(pg2.get_by_role("button", name="Yes, build it")).to_be_visible(timeout=20000)
-    text = last_mylo(pg2).inner_text()
+    expect(shown_card(pg2)).to_be_visible(timeout=25000)
+    text = last_mylo(pg2).locator(".sty-bubble").first.inner_text()
     assert not EMOJI.search(text) and "Ooh" not in text, text
 
-    # 4. A tiny wardrobe: friendly gaps, a way to add clothes, no outfit.
+    # 4. A tiny wardrobe on a phone: friendly gaps, a way to add clothes, no outfit.
     pg3 = sign_up(b, (390, 844))
     pg3.on("pageerror", lambda e: errors.append(str(e)))
     stock(pg3, [("White tee", "T-shirts", "white", "#ffffff", {})])
     pg3.goto(B + "/stylist")
     say(pg3, "Uni tomorrow at 10am in Glasgow")
-    pg3.get_by_role("button", name="Yes, build it").click(timeout=20000)
     expect(pg3.get_by_role("link", name="Add clothes to your wardrobe")).to_be_visible(timeout=20000)
     expect(pg3.locator(".oc")).to_have_count(0)
     pg3.screenshot(path=S + "4-tiny-phone.png")
+
+    # 5. Several looks on a phone.
+    stock(pg3, DATE)
+    wait_idle(pg3)
+    say(pg3, "Date at Wonderbar in Glasgow tonight at 9pm")
+    expect(shown_card(pg3)).to_be_visible(timeout=25000)
+    expect(pg3.get_by_role("tab")).to_have_count(3)
+    pg3.wait_for_timeout(400)
+    pg3.screenshot(path=S + "5-phone-looks.png")
 
     assert not errors, errors
     print("STYLIST TEST OK")

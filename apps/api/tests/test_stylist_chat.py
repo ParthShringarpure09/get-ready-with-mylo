@@ -1,15 +1,13 @@
 # ruff: noqa: E501 - long scenario assertions read better unwrapped
-"""The Personal Stylist end to end: chat -> job -> pipeline -> events ->
-outfit, with the rule-based stand-in model and fake venue/weather services.
-Covers the acceptance scenarios from the 30 Nov 2026 brief."""
+"""The Personal Stylist end to end: chat -> job -> agent (the rule-based
+stand-in, driving the real tools) -> the server's review -> events -> looks.
+"""
 
 from __future__ import annotations
 
 import re
-import uuid
 
 import pytest
-from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -18,9 +16,8 @@ from capture_helpers import FakeAnalyzer, FakeGenerator, FakeImageEmbedder, Fake
 from mylo_api.intelligence.providers import Providers
 from mylo_api.stylist import chat
 from mylo_api.stylist.pipeline import StylistProviders
-from mylo_api.stylist.schemas import style_schema
 from mylo_api.worker import run_once
-from stylist_fakes import FakePlaces, FakeWeather, RuleStylistModel
+from stylist_fakes import FakePlaces, FakeWeather, RuleStylistAgent
 from stylist_helpers import DATE_WARDROBE, GIRLS_WARDROBE, add, fill
 
 EMOJI = re.compile("[\U0001f300-\U0001faff✨]")
@@ -29,15 +26,16 @@ EMOJI = re.compile("[\U0001f300-\U0001faff✨]")
 class Stylist:
     def __init__(self, engine, storage):
         self.engine, self.storage = engine, storage
-        self.model = RuleStylistModel()
+        self.model = RuleStylistAgent()
         self.places = FakePlaces()
         self.weather = FakeWeather()
+        self.embedder = None
 
     def work(self) -> int:
         providers = Providers(
             FakeAnalyzer(), FakeGenerator(), FakeTextEmbedder(), FakeImageEmbedder()
         )
-        providers.stylist = StylistProviders(self.model, self.places, self.weather, None)
+        providers.stylist = StylistProviders(self.model, self.places, self.weather, self.embedder)
         n = 0
         for _ in range(5):
             with Session(bind=self.engine, expire_on_commit=False) as db:
@@ -83,6 +81,10 @@ def states(events) -> list[str]:
     return [e["data"]["state"] for e in events if e["type"] == "status"]
 
 
+def lines(events) -> list[str]:
+    return [e["data"]["line"] for e in events if e["type"] == "status" and e["data"]["line"]]
+
+
 def slots(outfit) -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for s in outfit["slots"]:
@@ -90,7 +92,16 @@ def slots(outfit) -> dict[str, list[str]]:
     return out
 
 
-# --- acceptance: the date at Wonderbar -------------------------------------------
+def hero(outfit) -> str:
+    """The piece a look is built around: its (first) top, or the dress."""
+    return next(s["item_id"] for s in outfit["slots"] if s["slot"] in ("top", "one_piece"))
+
+
+def titles(outfits) -> set[str]:
+    return {s["title"] for o in outfits for s in o["slots"]}
+
+
+# --- the date at Wonderbar: dress first, ask after ----------------------------------
 
 
 def test_date_at_wonderbar(api, stylist, test_db_engine) -> None:
@@ -98,98 +109,93 @@ def test_date_at_wonderbar(api, stylist, test_db_engine) -> None:
     fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
 
-    # Time missing: Mylo asks for it, and only for it.
+    # No time given: the looks come anyway, and the one question comes after them.
     r = stylist.say(me, sid, "I've got a date at Wonderbar in Glasgow on Friday!")
+    looks = r["last"]["outfits"]
+    assert 1 <= len(looks) <= 3
+    assert len({frozenset(s["item_id"] for s in o["slots"]) for o in looks}) == len(looks)
+    assert len({hero(o) for o in looks}) == len(looks)  # different hero pieces
     assert r["last"]["content"].endswith("What time's the date?")
     assert r["last"]["payload"]["question"] is True
-    assert "outfit" not in r["last"]
+    assert r["last"]["payload"]["quick"] == ["Another look", "More casual", "Dressier"]
+    assert stylist.weather.calls[-1].hour == 12  # no time: the midday forecast
 
-    # Answer: venue and weather are looked up for that place and hour, then a pitch.
-    r = stylist.say(me, sid, "9pm")
-    assert stylist.places.calls[0][0] == "Wonderbar"
-    assert stylist.weather.calls and stylist.weather.calls[-1].hour == 21
-    assert "Warm neutrals" in r["last"]["content"]
-    assert r["last"]["payload"]["quick"] == ["Yes, build it", "Something different"]
-    assert states(r["events"])[:2] == ["researching", "researching"]
-    assert "crafting" in states(r["events"])
-    assert len([m for m in r["view"]["messages"] if (m["payload"] or {}).get("question")]) == 1
-
-    r = stylist.act(me, sid, "accept")
-    outfit = r["last"]["outfit"]
-    s = slots(outfit)
+    first = looks[0]
+    s = slots(first)
     assert s["top"] == ["Cream cashmere jumper"]
     assert s["bottom"] == ["Chocolate wool trousers"]
-    assert s["shoes"] == ["Tan suede chelsea boots"]
-    assert s["outer"] == ["Navy wool overcoat"]  # no camel coat: flagged fallback
-    gap = next(g for g in outfit["gaps"] if g["slot"] == "outer")
+    assert s["outer"] == ["Navy wool overcoat"]  # feels like 4°C: a coat on every look
+    assert all(slots(o).get("outer") for o in looks)
+    gap = next(g for g in first["gaps"] if g["used_title"])
     assert gap["wanted"] == "camel overcoat" and gap["used_title"] == "Navy wool overcoat"
-    assert gap["outcome"] == "not_owned"
     assert (
         "You don't have a camel overcoat, so I used your navy wool overcoat."
         in r["last"]["content"]
     )
-    assert any("Offer your coat" in t for t in outfit["tips"])
-    assert any("umbrella" in t.lower() for t in outfit["tips"])
     assert "Worth adding to your wardrobe: a camel overcoat." in r["last"]["content"]
-    assert [x for x in states(r["events"]) if x in ("searching", "hmm", "tailoring", "reveal")] == [
-        "searching",
-        "hmm",
-        "tailoring",
-        "reveal",
-    ]
+    assert any("Offer your coat" in t for t in first["tips"])
+    assert any("umbrella" in t.lower() for t in first["tips"])
+    assert first["look_name"] == "The classic" and first["occasion"] == "Date at Wonderbar"
+
+    # He worked with his tools, and the chat showed it while he did.
+    used = [name for name, _ in stylist.model.tools]
+    for tool in (
+        "get_style_profile",
+        "wardrobe_overview",
+        "search_wardrobe",
+        "get_weather",
+        "check_outfit",
+    ):
+        assert tool in used
+    assert {"researching", "searching", "tailoring", "reveal"} <= set(states(r["events"]))
+    assert "Checking the Glasgow weather…" in lines(
+        r["events"]
+    ) or "Checking the Wonderbar weather…" in lines(r["events"])
+    assert "Looking through your coats and jackets…" in lines(r["events"])
     assert r["events"][-1]["type"] == "done"
 
-    # The brief is a stored, inspectable object, with where its facts came from.
+    # The answer: the forecast for 9pm, new looks, and no second question.
+    r = stylist.say(me, sid, "9pm")
+    assert stylist.weather.calls[-1].hour == 21
+    assert r["last"]["outfits"] and not r["last"]["payload"].get("question")
+    asked = [m for m in r["view"]["messages"] if (m["payload"] or {}).get("question")]
+    assert len(asked) == 1
+
+    # Where the weather came from is recorded with the looks.
     with Session(test_db_engine) as db:
-        brief, status = db.execute(
-            text(
-                "SELECT brief, status FROM app.styling_briefs WHERE session_id = :s ORDER BY version DESC"
-            ),
-            {"s": sid},
-        ).first()
         ctx = db.execute(
             text(
-                "SELECT weather_snapshot, weather_source, location FROM app.contexts WHERE user_id = :u"
+                "SELECT weather_source, location, occasion FROM app.contexts WHERE user_id = :u ORDER BY created_at DESC"
             ),
             {"u": me.user_id},
         ).first()
-    assert status == "ACCEPTED" and brief["palette"] == ["cream", "beige", "brown"]
-    assert any("lengthen" in r_ for r_ in brief["rules"])  # proportion, positively
     assert (
-        brief["facts"]["forecast"]["source"] == "fake weather"
-        and brief["facts"]["forecast"]["fetched_at"]
+        ctx[0] == "fake weather" and ctx[1]["name"] == "Wonderbar" and ctx[2] == "Date at Wonderbar"
     )
-    assert ctx[1] == "fake weather" and ctx[2]["name"] == "Wonderbar"
 
 
-# --- acceptance: girls' night in Merchant City ------------------------------------
+# --- girls' night: hard rules hold, and he says why ------------------------------------
 
 
-def test_girls_night_merchant_city(api, stylist) -> None:
+def test_girls_night_keeps_the_rules(api, stylist) -> None:
     me = api.sign_up_and_in()
     fill(me, GIRLS_WARDROBE)
     me.client.put(f"{API}/stylist/profile", json={"max_heel_cm": 5, "cover_arms": True})
     sid = stylist.session(me)
-
     r = stylist.say(me, sid, "Girls' night in Merchant City on Saturday at 8pm")
-    assert r["last"]["content"].endswith("Is there a theme or a colour for the group?")
-    r = stylist.say(me, sid, "No theme, just dressy")
-    assert "burgundy" in r["last"]["content"].lower()
-    r = stylist.act(me, sid, "accept")
-    outfit = r["last"]["outfit"]
-    s = slots(outfit)
-    # Burgundy statement -> plum (sleeveless: breaks "arms covered") -> all black + metallic.
-    assert s["top"] == ["Black long-sleeve bodysuit"]
-    top_gap = next(g for g in outfit["gaps"] if g["slot"] == "top")
-    assert top_gap["outcome"] == "rule" and top_gap["blocked_title"] == "Plum satin camisole"
-    assert s["shoes"] == ["Black block-heel ankle boots"]  # 4 cm, never the stilettos
-    assert s["bag"] == ["Silver crossbody bag"]
-    assert "Gold hoop earrings" in s.get("accessory", [])
-    assert "Black stiletto heels" not in str(s) and "Plum satin camisole" not in str(s)
-    assert any("umbrella" in t.lower() for t in outfit["tips"])
+    looks = r["last"]["outfits"]
+    assert looks
+    worn = titles(looks)
+    assert "Plum satin camisole" not in worn and "Black stiletto heels" not in worn
+    assert all(slots(o)["shoes"] == ["Black block-heel ankle boots"] for o in looks)  # 4 cm
+    assert (
+        "Plum satin camisole is bare-armed, and you like your arms covered, so I left it out."
+        in r["last"]["content"]
+    )
+    assert any(slots(o).get("bag") == ["Silver crossbody bag"] for o in looks)
 
 
-# --- other journeys ----------------------------------------------------------------
+# --- small wardrobes: no made-up clothes ------------------------------------------------
 
 
 def test_tiny_wardrobe_gets_gaps_not_made_up_clothes(api, stylist) -> None:
@@ -197,9 +203,7 @@ def test_tiny_wardrobe_gets_gaps_not_made_up_clothes(api, stylist) -> None:
     add(me, "White tee", "T-shirts", "white", "#ffffff", {})
     sid = stylist.session(me)
     r = stylist.say(me, sid, "Uni tomorrow at 10am in Glasgow")
-    assert r["last"]["payload"]["quick"]  # pitched
-    r = stylist.act(me, sid, "accept")
-    assert "outfit" not in r["last"] or not r["last"].get("outfit")
+    assert not r["last"].get("outfits")
     assert r["last"]["payload"]["link"]["href"] == "/wardrobe"
     assert "something for your legs" in r["last"]["content"]
 
@@ -207,8 +211,7 @@ def test_tiny_wardrobe_gets_gaps_not_made_up_clothes(api, stylist) -> None:
 def test_empty_wardrobe(api, stylist) -> None:
     me = api.sign_up_and_in()
     sid = stylist.session(me)
-    stylist.say(me, sid, "Uni tomorrow at 10am")
-    r = stylist.act(me, sid, "accept")
+    r = stylist.say(me, sid, "Uni tomorrow at 10am")
     assert r["last"]["payload"]["link"]["href"] == "/wardrobe"
     with Session(stylist.engine) as db:
         n = db.execute(
@@ -217,33 +220,74 @@ def test_empty_wardrobe(api, stylist) -> None:
     assert n == 0
 
 
+def test_no_occasion_yet_asks_what_for(api, stylist) -> None:
+    me = api.sign_up_and_in()
+    fill(me, DATE_WARDROBE[:4])
+    sid = stylist.session(me)
+    r = stylist.say(me, sid, "hi!")
+    assert not r["last"].get("outfits") and r["last"]["payload"]["question"] is True
+    assert "link" not in r["last"]["payload"]  # the wardrobe is fine: just no occasion yet
+
+
 def test_serious_occasion_has_no_jokes(api, stylist) -> None:
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
     r = stylist.say(me, sid, "I have a funeral on Thursday at 11am in Glasgow")
-    assert r["last"]["payload"]["quick"]  # time given: no question, straight to the pitch
+    assert r["last"]["outfits"]
     assert not EMOJI.search(r["last"]["content"]) and "Ooh" not in r["last"]["content"]
-    assert stylist.model.replies[-1]["tone"] == "serious"
-    r = stylist.act(me, sid, "accept")
-    assert not EMOJI.search(r["last"]["content"])
+    assert stylist.model.answers[-1].tone == "serious"
 
 
-def test_rejecting_the_look_offers_another(api, stylist, test_db_engine) -> None:
+def test_serious_tone_strips_emoji_even_if_the_model_adds_some(api, stylist) -> None:
+    class Cheery(RuleStylistAgent):
+        def _answer(self, *a):
+            ans = super()._answer(*a)
+            ans.message += " 🌹✨"
+            return ans
+
+    stylist.model = Cheery()
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
-    stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
-    first = stylist.act(me, sid, "accept")["last"]["outfit"]
-    r = stylist.say(me, sid, "Hmm, not feeling it, something else?")
-    second = r["last"]["outfit"]
-    assert second["id"] != first["id"]
-    assert {x["item_id"] for x in second["slots"]} != {x["item_id"] for x in first["slots"]}
+    r = stylist.say(me, sid, "Funeral on Thursday at 11am in Glasgow")
+    assert not EMOJI.search(r["last"]["content"])
+
+
+# --- follow-ups ----------------------------------------------------------------------------
+
+
+def test_another_look_avoids_what_was_shown(api, stylist, test_db_engine) -> None:
+    me = api.sign_up_and_in()
+    fill(me, DATE_WARDROBE)
+    sid = stylist.session(me)
+    first = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")["last"]["outfits"]
+    r = stylist.act(me, sid, "another_look")
+    assert r["view"]["messages"][-2]["content"] == "Another look"
+    second = r["last"]["outfits"]
+    assert second and {o["id"] for o in second}.isdisjoint({o["id"] for o in first})
+    assert frozenset(s["item_id"] for s in second[0]["slots"]) != frozenset(
+        s["item_id"] for s in first[0]["slots"]
+    )
+    assert hero(second[0]) != hero(first[0])
     with Session(test_db_engine) as db:
         ev = (
             db.execute(
                 text("SELECT event_type FROM app.feedback_events WHERE outfit_id = :o"),
-                {"o": first["id"]},
+                {"o": first[0]["id"]},
+            )
+            .scalars()
+            .all()
+        )
+    assert ev == ["ANOTHER_LOOK"]
+
+    # "Something different" counts as a dislike.
+    stylist.act(me, sid, "reject")
+    with Session(test_db_engine) as db:
+        ev = (
+            db.execute(
+                text("SELECT event_type FROM app.feedback_events WHERE outfit_id = :o"),
+                {"o": second[0]["id"]},
             )
             .scalars()
             .all()
@@ -251,20 +295,45 @@ def test_rejecting_the_look_offers_another(api, stylist, test_db_engine) -> None
     assert ev == ["DISLIKED"]
 
 
+def test_buttons_need_looks_first(api, stylist) -> None:
+    me = api.sign_up_and_in()
+    sid = stylist.session(me)
+    r = me.client.post(f"{API}/stylist/sessions/{sid}/actions", json={"type": "another_look"})
+    assert r.status_code == 409
+    r = me.client.post(f"{API}/stylist/sessions/{sid}/actions", json={"type": "accept"})
+    assert r.status_code == 422  # the old "Yes, build it" step is gone
+
+
+def test_no_jeans_rules_them_out_for_the_chat(api, stylist) -> None:
+    me = api.sign_up_and_in()
+    ids = fill(me, DATE_WARDROBE)
+    sid = stylist.session(me)
+    r = stylist.say(me, sid, "Uni tomorrow at 10am in Glasgow, no jeans please")
+    assert r["last"]["outfits"] and "Dark indigo jeans" not in titles(r["last"]["outfits"])
+    view = me.client.get(f"{API}/stylist/sessions/{sid}").json()
+    assert view["messages"][-1]["outfits"]
+    # ...and a swap can't bring them back in this chat.
+    oid = r["last"]["outfits"][0]["id"]
+    opts = me.client.get(
+        f"{API}/stylist/outfits/{oid}/swap-options", params={"slot": "bottom"}
+    ).json()
+    assert ids["Dark indigo jeans"] not in {o["id"] for o in opts}
+
+
 def test_refresh_mid_conversation(api, stylist) -> None:
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
-    stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
-    r = me.client.post(f"{API}/stylist/sessions/{sid}/actions", json={"type": "accept"})
+    r = me.client.post(
+        f"{API}/stylist/sessions/{sid}/messages",
+        json={"text": "Date at Wonderbar in Glasgow tonight at 9pm"},
+    )
     turn = r.json()["turn_id"]
     # Refresh while the turn is queued: the chat is all there, and the turn too.
     view = me.client.get(f"{API}/stylist/sessions/{sid}").json()
-    assert view["turn"]["id"] == turn and view["messages"][-1]["content"] == "Yes, build it"
-    assert (
-        me.client.post(f"{API}/stylist/sessions/{sid}/actions", json={"type": "accept"}).status_code
-        == 409
-    )
+    assert view["turn"]["id"] == turn and view["messages"][-1]["role"] == "user"
+    busy = me.client.post(f"{API}/stylist/sessions/{sid}/messages", json={"text": "hello?"})
+    assert busy.status_code == 409
     assert (
         me.client.get(f"{API}/stylist/turns/{turn}/events", params={"stream": "false"}).json() == []
     )
@@ -276,8 +345,7 @@ def test_refresh_mid_conversation(api, stylist) -> None:
     ).json()
     assert later == events[3:]
     view = me.client.get(f"{API}/stylist/sessions/{sid}").json()
-    assert view["turn"] is None and view["messages"][-1]["outfit"]["slots"]
-    # The stream itself (Server-Sent Events) replays and ends with done.
+    assert view["turn"] is None and view["messages"][-1]["outfits"][0]["slots"]
     with me.client.stream("GET", f"{API}/stylist/turns/{turn}/events") as resp:
         assert resp.headers["content-type"].startswith("text/event-stream")
         body = "".join(resp.iter_text())
@@ -290,13 +358,13 @@ def test_swap_and_save_feed_learning(api, stylist, test_db_engine) -> None:
     me = api.sign_up_and_in()
     ids = fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
-    stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
-    outfit = stylist.act(me, sid, "accept")["last"]["outfit"]
+    looks = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")["last"]["outfits"]
+    outfit = looks[0]
     opts = me.client.get(
         f"{API}/stylist/outfits/{outfit['id']}/swap-options", params={"slot": "top"}
     ).json()
-    titles = [o["title"] for o in opts]
-    assert "Camel knit polo" in titles and "Cream cashmere jumper" not in titles
+    names = [o["title"] for o in opts]
+    assert "Camel knit polo" in names and "Cream cashmere jumper" not in names
     r = me.client.post(
         f"{API}/stylist/outfits/{outfit['id']}/swap",
         json={"slot": "top", "item_id": ids["Camel knit polo"]},
@@ -307,7 +375,12 @@ def test_swap_and_save_feed_learning(api, stylist, test_db_engine) -> None:
         slots(new)["top"] == ["Camel knit polo"]
         and r.json()["message"]["outfit"]["id"] == new["id"]
     )
-    # An invalid swap is refused: shorts don't exist, a coat isn't a top.
+    # The swapped look replaces the old one among the looks Mylo knows are on screen.
+    with Session(test_db_engine) as db:
+        state = db.execute(
+            text("SELECT state FROM app.styling_sessions WHERE id = :s"), {"s": sid}
+        ).scalar()
+    assert new["id"] in state["outfit_ids"] and outfit["id"] not in state["outfit_ids"]
     bad = me.client.post(
         f"{API}/stylist/outfits/{new['id']}/swap",
         json={"slot": "top", "item_id": ids["Navy wool overcoat"]},
@@ -319,8 +392,7 @@ def test_swap_and_save_feed_learning(api, stylist, test_db_engine) -> None:
     with Session(test_db_engine) as db:
         rows = db.execute(
             text(
-                "SELECT preference_key, provenance FROM app.preference_profiles"
-                " WHERE user_id = :u AND effective_to IS NULL"
+                "SELECT preference_key, provenance FROM app.preference_profiles WHERE user_id = :u AND effective_to IS NULL"
             ),
             {"u": me.user_id},
         ).all()
@@ -336,19 +408,21 @@ def test_swap_and_save_feed_learning(api, stylist, test_db_engine) -> None:
     assert ("inferred:colour:beige", "INFERRED") in {(r[0], r[1]) for r in rows}
 
 
-def test_saved_outfit_is_suggested_and_a_fresh_one_built(api, stylist) -> None:
+def test_saved_outfit_is_suggested_alongside_new_looks(api, stylist) -> None:
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
     sid = stylist.session(me)
-    stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
-    first = stylist.act(me, sid, "accept")["last"]["outfit"]
-    me.client.post(f"{API}/outfits/{first['id']}/save", json={"name": "Friday drinks"})
+    first = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")["last"]["outfits"][
+        0
+    ]
+    saved = me.client.post(f"{API}/outfits/{first['id']}/save", json={}).json()
+    assert saved["name"] == "The classic"  # the look's name is the default
+    me.client.patch(f"{API}/outfits/{first['id']}", json={"name": "Friday drinks"})
     sid2 = stylist.session(me)
-    stylist.say(me, sid2, "Another date tomorrow at 8pm at Wonderbar in Glasgow")
-    r = stylist.act(me, sid2, "accept")
+    r = stylist.say(me, sid2, "Another date tomorrow at 8pm at Wonderbar in Glasgow")
     assert r["last"]["payload"]["saved_hint"]["name"] == "Friday drinks"
     assert "Your 'Friday drinks' look would work here too." in r["last"]["content"]
-    assert r["last"]["outfit"]["id"] != first["id"]
+    assert first["id"] not in {o["id"] for o in r["last"]["outfits"]}
 
 
 def test_rule_stated_in_chat_applies_and_is_offered(api, stylist) -> None:
@@ -359,41 +433,72 @@ def test_rule_stated_in_chat_applies_and_is_offered(api, stylist) -> None:
         me, sid, "Just so you know, I never wear heels over 5cm and I like my arms covered"
     )
     assert r["last"]["payload"]["rule_offer"] == {"max_heel_cm": 5.0, "cover_arms": True}
+    assert not r["last"].get("outfits")
     assert (
         me.client.get(f"{API}/stylist/profile").json()["max_heel_cm"] is None
     )  # only if they say so
+    # It holds for the rest of the chat.
+    r = stylist.say(me, sid, "Night out tonight at 9pm in Merchant City")
+    worn = titles(r["last"]["outfits"])
+    assert worn and "Black stiletto heels" not in worn and "Plum satin camisole" not in worn
+
+
+# --- the server has the last word ------------------------------------------------------------
 
 
 def test_validation_is_final_even_if_the_model_misbehaves(api, stylist) -> None:
-    # The style schema only admits retrieved ids...
-    schema = style_schema({"top": ["a"], "bottom": ["b"]})
-    with pytest.raises(ValidationError):
-        schema(top_ids=[str(uuid.uuid4())], bottom_id="b", explanation="", tips=[],
-               visualisation={"tuck": "none", "sleeves": "as_is", "layers_open": False, "notes": []},
-               revise_brief=None)  # fmt: skip
-
-    # ...and a model that keeps choosing a broken outfit gets repaired, not shown.
-    class Stubborn(RuleStylistModel):
-        def style(self, p, schema):
-            out = super().style(p, schema)
-            if "outer_id" in schema.model_fields:
-                out.outer_id = "none"  # 4°C and no coat: invalid
-            return out
-
+    stylist.model = RuleStylistAgent(
+        misbehave=True
+    )  # slips in a garment from nowhere, never fixes it
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
-    stylist.model = Stubborn()
+    other = api.sign_up_and_in()
+    fill(other, DATE_WARDROBE[:2])
     sid = stylist.session(me)
-    stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
-    outfit = stylist.act(me, sid, "accept")["last"]["outfit"]
-    assert slots(outfit).get("outer")  # the repair added the coat the weather needs
-    assert stylist.model.calls.count("style") == 2  # one retry with the problems first
+    r = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
+    # It was told what to fix...
+    assert stylist.model.reviews[0] and "isn't in this wardrobe" in stylist.model.reviews[0]
+    # ...and the broken look never reached the screen; the good ones did.
+    looks = r["last"]["outfits"]
+    sent = stylist.model.answers[-1].looks
+    assert len(looks) == len(sent) - 1
+    for o in looks:
+        assert all(not s["missing"] for s in o["slots"])
+
+
+def test_every_look_dropped_says_so_honestly(api, stylist) -> None:
+    class AllBad(RuleStylistAgent):
+        def _answer(self, *a):
+            ans = super()._answer(*a)
+            for lk in ans.looks:
+                lk.item_ids = lk.item_ids[:1]  # a top alone: never a complete outfit
+            return ans
+
+    stylist.model = AllBad(misbehave=True)
+    me = api.sign_up_and_in()
+    fill(me, DATE_WARDROBE)
+    sid = stylist.session(me)
+    r = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
+    assert not r["last"]["outfits"] if "outfits" in r["last"] else True
+    assert "couldn't make a look" in r["last"]["content"]
+
+
+def test_search_with_embeddings_works(api, stylist) -> None:
+    # Regression: the old pipeline called a method embedders don't have, so
+    # every real styling turn crashed once an embedder was configured.
+    stylist.embedder = FakeTextEmbedder()
+    me = api.sign_up_and_in()
+    fill(me, DATE_WARDROBE)
+    sid = stylist.session(me)
+    r = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
+    assert r["last"]["outfits"] and not r["last"]["payload"].get("error")
+    assert stylist.embedder.calls > 0
 
 
 def test_a_failed_turn_still_answers(api, stylist, test_db_engine) -> None:
     me = api.sign_up_and_in()
     fill(me, DATE_WARDROBE)
-    stylist.model.fail_on = "plan"
+    stylist.model.fail = True
     sid = stylist.session(me)
     r = stylist.say(me, sid, "Date at Wonderbar in Glasgow tonight at 9pm")
     assert r["last"]["payload"]["error"] is True
@@ -421,7 +526,7 @@ def test_chats_are_private(api, stylist) -> None:
     )
     assert (
         other.client.post(
-            f"{API}/stylist/sessions/{sid}/actions", json={"type": "accept"}
+            f"{API}/stylist/sessions/{sid}/actions", json={"type": "another_look"}
         ).status_code
         == 404
     )

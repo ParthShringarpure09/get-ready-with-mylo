@@ -826,7 +826,7 @@ body:has(.sty) { background:
 .sty-welcome .sty-composer { width: 100%; max-width: 560px; margin: 16px auto 0; }
 
 /* conversation */
-.sty-thread { flex: 1; overflow-y: auto; padding: 22px 24px 12px; }
+.sty-thread { position: relative; flex: 1; overflow-y: auto; padding: 22px 24px 12px; }
 .sty-thread-in { display: flex; flex-direction: column; gap: 16px; }
 .sty-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 100%; animation: my-in .25s cubic-bezier(.2,.8,.2,1); }
 .sty-msg.user { justify-content: flex-end; }
@@ -1012,3 +1012,19 @@ a.oc-name-text:hover { text-decoration: underline; }
 /* keep the stylist's placeholder on one line on narrow screens */
 .sty-composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sty-composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* stylist: several looks per reply, flipped with tabs */
+.sty-looks { display: grid; gap: 8px; min-width: 0; }
+.sty-look-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.sty-look-tabs::-webkit-scrollbar { display: none; }
+.sty-look-tab { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 6px; border-radius: 999px;
+  background: rgba(255,255,255,.6); color: #5b5459; font-size: 0.875rem; font-weight: 550; box-shadow: 0 0 0 1px var(--line-2); }
+.sty-look-tab .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #f3ece7; color: #7a4f36;
+  font-size: 0.75rem; font-weight: 650; }
+.sty-look-tab:hover { background: #fff; color: #19181d; box-shadow: 0 0 0 1px #19181d; }
+.sty-look-tab.on { background: #19181d; color: #fff; box-shadow: none; }
+.sty-look-tab.on .n { background: rgba(255,255,255,.16); color: #fff; }
+.sty-chip:disabled { opacity: .5; transform: none; }
+@media (max-width: 760px) {
+  .sty-thread .sty-chips { max-width: none; }
+}

@@ -14,11 +14,11 @@ from mylo_api.intelligence.providers import Providers
 from mylo_api.media.storage import get_storage
 from mylo_api.worker import run_once
 from mylo_api.stylist.pipeline import StylistProviders
-from stylist_fakes import FakePlaces, FakeWeather, RuleStylistModel
+from stylist_fakes import FakePlaces, FakeWeather, RuleStylistAgent
 
 p = Providers(FakeAnalyzer(), FakeGenerator(colour=(232, 217, 196)), FakeTextEmbedder(), FakeImageEmbedder())
 # Stylist: the rule-based stand-in, a small fake map and a cold, wet forecast.
-p.stylist = StylistProviders(RuleStylistModel(), FakePlaces(), FakeWeather(), None)
+p.stylist = StylistProviders(RuleStylistAgent(), FakePlaces(), FakeWeather(), None)
 s = get_storage()
 while True:
     with SessionLocal() as db:

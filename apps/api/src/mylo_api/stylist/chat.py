@@ -7,6 +7,7 @@ followed again from its last event.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from typing import Any
 
@@ -20,15 +21,14 @@ from mylo_api.core.rate_limit import SlidingWindowLimiter
 from mylo_api.jobs import queue
 from mylo_api.models.job import ProcessingJob
 from mylo_api.models.styling import StylingMessage, StylingSession
-from mylo_api.stylist import garments, learn, outfits, retrieve, rules
-from mylo_api.stylist.pipeline import message_out
-from mylo_api.stylist.validate import Weather, validate
+from mylo_api.stylist import garments, learn, outfits, rules
+from mylo_api.stylist.pipeline import message_out, outfit_ids
+from mylo_api.stylist.validate import Weather, blocked_reason, validate
 
 KIND = "STYLING_TURN"
 DAY = 24 * 60 * 60
 turn_limiter = SlidingWindowLimiter()
 ACTION_LABELS = {
-    "accept": "Yes, build it",
     "another_look": "Another look",
     "reject": "Something different",
 }
@@ -88,12 +88,14 @@ def view(db: Session, session: StylingSession) -> dict[str, Any]:
     out = []
     for m in msgs:
         item = message_out(m)
-        oid = (m.payload or {}).get("outfit_id")
-        if oid:
-            try:
-                item["outfit"] = outfits.view(db, outfits.get(db, session.user_id, uuid.UUID(oid)))
-            except ApiError:
-                item["outfit"] = None  # deleted since
+        ids = outfit_ids(m.payload)
+        if ids:
+            shown = []
+            for oid in ids:
+                with contextlib.suppress(ApiError):  # deleted since
+                    shown.append(outfits.view(db, outfits.get(db, session.user_id, uuid.UUID(oid))))
+            item["outfits"] = shown
+            item["outfit"] = shown[0] if shown else None
         out.append(item)
     turn = running_turn(db, session)
     return {
@@ -144,7 +146,8 @@ def post_message(
 def post_action(
     db: Session, session: StylingSession, action: str
 ) -> tuple[StylingMessage, ProcessingJob]:
-    if action in ("accept", "another_look", "reject") and not (session.state or {}).get("brief_id"):
+    state = session.state or {}
+    if not (state.get("outfit_ids") or state.get("outfit_id")):
         raise ApiError(409, "nothing_to_build", "Tell Mylo the occasion first.")
     msg = StylingMessage(
         user_id=session.user_id,
@@ -206,7 +209,7 @@ def swap_options(
     for g in owned.values():
         if g.role != slot or str(g.id) in in_slot:
             continue
-        if retrieve.blocked_reason(g, r, excluded, set()):
+        if blocked_reason(g, r, excluded, set()):
             continue
         trial = [*base, {"slot": slot, "item_id": str(g.id)}]
         if validate(trial, owned, r, weather, excluded).ok:
@@ -259,6 +262,10 @@ def swap(
             db.add(msg)
             state = dict(s.state or {})
             state["outfit_id"] = str(new.id)
+            on_screen = [
+                str(new.id) if x == str(outfit.id) else x for x in state.get("outfit_ids") or []
+            ]
+            state["outfit_ids"] = on_screen if str(new.id) in on_screen else [str(new.id)]
             state["shown"] = list(dict.fromkeys([*(state.get("shown") or []), item_id]))[-30:]
             s.state = state
     db.flush()

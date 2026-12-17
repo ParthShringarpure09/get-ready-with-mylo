@@ -122,10 +122,9 @@ class Settings(BaseSettings):
     guide_messages_per_user_per_day: int = 40
 
     # --- Personal Stylist ---------------------------------------------------
-    # Structured steps (understand, plan, style) and Mylo's replies. Empty =
-    # the chat model. Cheaper tiers on purpose: a look is about 4 calls.
+    # The stylist agent (tool calls and the final answer). Empty = the chat
+    # model. Cheaper tier on purpose: a reply is about 5-12 calls.
     openai_stylist_model: str | None = None
-    openai_stylist_reply_model: str | None = None
     stylist_turns_per_user_per_day: int = 60
     # Relative times ("tonight at 9") are read in this zone unless the place
     # found says otherwise.

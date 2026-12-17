@@ -94,6 +94,40 @@ def heel_ok(g: Garment, rules: StyleRules) -> bool | None:
     return g.heel_max_cm <= rules.max_heel_cm + 0.01
 
 
+def blocked_reason(
+    g: Garment, rules: StyleRules, excluded: set[str], allow: set[str]
+) -> str | None:
+    return blocked(g, rules, excluded, allow)[0]
+
+
+def blocked(
+    g: Garment, rules: StyleRules, excluded: set[str], allow: set[str]
+) -> tuple[str | None, str | None]:
+    """(reason, detail in words) if this garment can't be used, else (None, None).
+    Details read after "<garment> is ...": "in the laundry", "over your 5 cm heel limit"."""
+    why = allowed(g, rules, excluded, allow)
+    if why == "unavailable":
+        return why, "in the laundry" if g.availability == "IN_LAUNDRY" else "stored away"
+    if why == "excluded":
+        return why, "ruled out for this look"
+    if why:
+        return why, None
+    ok = heel_ok(g, rules)
+    if ok is False:
+        return "rule", f"over your {rules.max_heel_cm:g} cm heel limit"
+    if ok is None and g.category == "Heels":
+        limit = f"{rules.max_heel_cm:g} cm"
+        return (
+            "uncertain",
+            f"of unknown heel height, so I can't check it against your {limit} limit",
+        )
+    if rules.cover_arms and g.bare_arms is True:
+        return "rule", "bare-armed, and you like your arms covered"
+    if rules.avoid_colours and set(g.families) & set(rules.avoid_colours):
+        return "rule", "a colour you avoid"
+    return None, None
+
+
 def validate(
     outfit: list[dict[str, str]],
     owned: dict[str, Garment],

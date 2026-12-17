@@ -99,11 +99,11 @@ def stylist_providers(text_embedder) -> stylist_pipeline.StylistProviders | None
     if not s.openai_api_key:
         return None
     from mylo_api.stylist.lookups import Nominatim, OpenMeteo
-    from mylo_api.stylist.model import OpenAIStylistModel
+    from mylo_api.stylist.model import OpenAIStylistAgent
 
     model = s.openai_stylist_model or s.openai_chat_model or s.openai_vision_model
     return stylist_pipeline.StylistProviders(
-        model=OpenAIStylistModel(s.openai_api_key, model, s.openai_stylist_reply_model),
+        model=OpenAIStylistAgent(s.openai_api_key, model),
         places=Nominatim(s.osm_user_agent),
         weather=OpenMeteo(),
         text_embedder=text_embedder,
