@@ -41,6 +41,20 @@ You say where you're going. Mylo, a **tool-using agent**, reads your style rules
 
 ## Screenshots
 
+### From a real photo (live run with the OpenAI models)
+
+<p align="center">
+  <img src="docs/screenshots/photo-vs-generated.webp" alt="Left: a phone photo of a navy Adidas sweatshirt on a bed. Right: the clean product image Mylo generated from it" width="760"><br>
+  <sub><b>Your photo → a clean product image.</b> Generated from the photo with the facts the analysis observed, then checked for colour against white-balanced pixels of the real photo before it is shown (this one passed: "Its colour matches your photo"). Always labelled as generated; the original photo stays one tap away.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/garment-live.webp" alt="The garment page: name, category, description and attributes each labelled seen in photo" width="900"><br>
+  <sub><b>The structured garment.</b> Every attribute carries where it came from: <i>seen in photo</i>, <i>Mylo's guess</i> (inferred, e.g. fit and formality) or <i>not visible</i>. Even the description notes that the lower edge was outside the frame.</sub>
+</p>
+
+### The app
+
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/stylist.webp" alt="Three looks in tabs, the first on a mannequin beside its pieces"><br><sub><b>Stylist:</b> up to three looks, each on a mannequin made of your own garments, with why it works and tips. Swap any piece; only swaps that keep the outfit valid are offered.</sub></td>
@@ -58,7 +72,7 @@ You say where you're going. Mylo, a **tool-using agent**, reads your style rules
 
 <p align="center"><img src="docs/screenshots/mobile.webp" alt="The stylist and the wardrobe on a phone" width="560"><br><sub>Responsive down to phones.</sub></p>
 
-<sub>Screenshots and the demo use a fictional demo account. So that they can be reproduced without an API key, the AI steps in them run on the project's built-in stand-in models, which implement the same interfaces as the OpenAI providers.</sub>
+<sub>The two sweatshirt images above are from a live run with the OpenAI models. The other screenshots and the demo use a fictional demo account; so that they can be reproduced without an API key, their AI steps run on the project's built-in stand-in models, which implement the same interfaces as the OpenAI providers.</sub>
 
 ## Architecture
 
