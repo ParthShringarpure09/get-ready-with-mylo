@@ -26,6 +26,14 @@ Then name an occasion and a tool-using stylist agent builds outfits from your wa
 
 You say where you're going. Mylo, a **tool-using agent**, reads your style rules, looks up the venue and the forecast, searches your wardrobe slot by slot from more than one angle, builds up to three genuinely different looks, and runs each one through an outfit checker. Every tool call appears in the chat as it happens ("Checking the Glasgow weather…"). The server then validates every look again: an outfit that isn't complete, isn't yours, or breaks your rules or the weather never reaches the screen.
 
+## Adding clothes from a photo
+
+<p align="center">
+  <img src="docs/screenshots/wardrobe-demo.gif" alt="Adding a photo from the computer: Mylo finds a pinstripe suit jacket and a tie, both are added, and the jacket's page shows a clean product image beside the original photo" width="860">
+</p>
+
+Choose a photo from your computer and close the window if you like: the work runs as a background job and Mylo reports back in the chat. A vision model turns the photo into structured garments, each attribute labelled *seen in photo*, *Mylo's guess* or *not visible*, and nothing joins the wardrobe until you say it's yours. Each garment then gets a clean product image generated from the photo, checked for colour against white-balanced pixels of the real photo before it is shown. Your own photo is always one tap away.
+
 ## Highlights for AI engineers
 
 | | What | Why it's interesting |
@@ -72,7 +80,7 @@ You say where you're going. Mylo, a **tool-using agent**, reads your style rules
 
 <p align="center"><img src="docs/screenshots/mobile.webp" alt="The stylist and the wardrobe on a phone" width="560"><br><sub>Responsive down to phones.</sub></p>
 
-<sub>The two sweatshirt images above are from a live run with the OpenAI models. The other screenshots and the demo use a fictional demo account; so that they can be reproduced without an API key, their AI steps run on the project's built-in stand-in models, which implement the same interfaces as the OpenAI providers.</sub>
+<sub>The two sweatshirt images above are from a live run with the OpenAI models. The other screenshots and the two demos use a fictional demo account; so that they can be reproduced without an API key, their AI steps run on the project's built-in stand-in models, which implement the same interfaces as the OpenAI providers.</sub>
 
 ## Architecture
 
