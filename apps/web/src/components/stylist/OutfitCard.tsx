@@ -2,7 +2,8 @@
 
 // The outfit, as Mylo shows it in the chat and in Saved outfits: the look
 // on a mannequin beside your own garment pictures with their names, why it
-// works, tips, and Save / Swap / Another look. Only garments from your wardrobe appear here;
+// works, tips, and Save / Swap / Another look. The mannequin or any picture
+// opens the larger view. Only garments from your wardrobe appear here;
 // "worth adding" ideas are shown outside the card.
 
 import Link from "next/link";
@@ -11,7 +12,9 @@ import { api, Item } from "@/lib/api";
 import { Gap, Outfit, OutfitSlot, SLOT_LABEL, Slot, stylistApi } from "@/lib/stylist";
 import { ItemThumb } from "../ItemImage";
 import { Check, Close } from "../Icons";
+import { AnimatePresence } from "framer-motion";
 import { Mannequin } from "./Mannequin";
+import { OutfitZoom } from "./OutfitZoom";
 
 const itemCache = new Map<string, Item>();
 
@@ -33,12 +36,18 @@ export function useItems(ids: string[]): Record<string, Item> {
 }
 
 /** One garment in the outfit: a square picture, its name, its slot. */
-function Piece({ slot, item, onSwap }: { slot: OutfitSlot; item?: Item; onSwap?: () => void }) {
+function Piece({ slot, item, onSwap, onView }: { slot: OutfitSlot; item?: Item; onSwap?: () => void; onView?: () => void }) {
   return (
     <li className={`oc-piece${slot.missing ? " missing" : ""}`}>
-      <span className="oc-pic">
-        {slot.missing || !item ? <span className="oc-missing" title="No longer in your wardrobe">?</span> : <ItemThumb item={item} />}
-      </span>
+      {slot.missing || !item || !onView ? (
+        <span className="oc-pic">
+          {slot.missing || !item ? <span className="oc-missing" title="No longer in your wardrobe">?</span> : <ItemThumb item={item} />}
+        </span>
+      ) : (
+        <button type="button" className="oc-pic oc-pic-open" onClick={onView} aria-label={`View ${slot.title} larger`}>
+          <ItemThumb item={item} />
+        </button>
+      )}
       <small>{SLOT_LABEL[slot.slot]}</small>
       {slot.missing ? <span className="oc-name-text">{slot.title} <em>(removed)</em></span>
         : <Link href={`/wardrobe/${slot.item_id}`} className="oc-name-text">{slot.title}</Link>}
@@ -95,6 +104,8 @@ export function OutfitCard({ outfit, onSave, onSwapped, onAnother, busy, compact
   const ids = useMemo(() => outfit.slots.map((s) => s.item_id), [outfit.slots]);
   const items = useItems(ids);
   const [swapping, setSwapping] = useState<Slot | null>(null);
+  const [zoom, setZoom] = useState<number | null>(null);  // the larger view, opened at this garment
+  const [coatOn, setCoatOn] = useState(true);
   const [state, setState] = useState<"idle" | "saving" | "saved">(outfit.status === "SAVED" ? "saved" : "idle");
   const [error, setError] = useState<string | null>(null);
   const notes = [...outfit.gaps.map(gapNote).filter(Boolean) as string[], ...outfit.notes];
@@ -121,17 +132,24 @@ export function OutfitCard({ outfit, onSave, onSwapped, onAnother, busy, compact
       <div className="oc-body">
         {outfit.name && <h3 className="oc-name">{outfit.name}</h3>}
         <div className="oc-top">
-          <Mannequin slots={outfit.slots} items={items} label={outfit.name ?? outfit.look_name ?? undefined} />
+          <Mannequin slots={outfit.slots} items={items} label={outfit.name ?? outfit.look_name ?? undefined}
+            coatOn={coatOn} onCoat={setCoatOn} onOpen={() => setZoom(0)} />
           <div className="oc-side">
             <ul className="oc-row">
-              {outfit.slots.map((s) => (
-                <Piece key={s.item_id} slot={s} item={items[s.item_id]}
+              {outfit.slots.map((s, i) => (
+                <Piece key={s.item_id} slot={s} item={items[s.item_id]} onView={() => setZoom(i)}
                   onSwap={!compact && !s.missing ? () => setSwapping(s.slot) : undefined} />
               ))}
             </ul>
             {hints.length > 0 && <div className="oc-hints">{hints.map((h) => <span key={h}>{h}</span>)}</div>}
           </div>
         </div>
+        <AnimatePresence>
+          {zoom !== null && (
+            <OutfitZoom outfit={outfit} items={items} start={zoom} coatOn={coatOn} onCoat={setCoatOn}
+              onClose={() => setZoom(null)} />
+          )}
+        </AnimatePresence>
         {swapping && <SwapSheet outfit={outfit} slot={swapping} onPick={pick} onClose={() => setSwapping(null)} />}
         {outfit.explanation && (
           <p className="oc-why"><b>Why it works</b>{outfit.explanation}</p>

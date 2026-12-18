@@ -72,7 +72,7 @@ function cutOut(src: string): Promise<string | null> {
     img.onerror = () => resolve(null);
     img.onload = () => {
       try {
-        const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+        const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
         const w = Math.max(1, Math.round(img.naturalWidth * scale));
         const h = Math.max(1, Math.round(img.naturalHeight * scale));
         const c = document.createElement("canvas");
@@ -203,10 +203,28 @@ function Piece({ layer }: { layer: Layer }) {
 
 const Z: Record<string, number> = { bottom: 1, shoes: 2, one_piece: 3, top: 4, layer: 5, belt: 6, outer: 7, bag: 8 };
 
-export function Mannequin({ slots, items, label }: {
+/** Which word to use for the outer layer ("coat", "blazer", "jacket"). */
+export function outerWord(slots: OutfitSlot[]): string {
+  const coat = slots.find((s) => s.slot === "outer" && !s.missing);
+  return !coat ? "" : coat.category === "Coats" ? "coat"
+    : coat.category === "Suit jackets and blazers" ? "blazer" : "jacket";
+}
+
+export function Mannequin({ slots, items, label, coatOn: coatOnProp, onCoat, focus, onOpen, large = false, bare = false }: {
   slots: OutfitSlot[]; items: Record<string, Item>; label?: string;
+  /** Shared jacket state (the card and its larger view stay in step). */
+  coatOn?: boolean; onCoat?: (on: boolean) => void;
+  /** Spotlight one garment: the others fade back. */
+  focus?: string | null;
+  /** Make the figure a button that opens the larger view. */
+  onOpen?: () => void;
+  large?: boolean;
+  /** Leave out the jacket button (the larger view has its own). */
+  bare?: boolean;
 }) {
-  const [coatOn, setCoatOn] = useState(true);
+  const [coatOnOwn, setCoatOnOwn] = useState(true);
+  const coatOn = coatOnProp ?? coatOnOwn;
+  const setCoat = (v: boolean) => { setCoatOnOwn(v); onCoat?.(v); };
   const worn = slots.filter((s) => !s.missing);
   const tops = worn.filter((s) => s.slot === "top");
   const layers: Layer[] = [];
@@ -219,18 +237,33 @@ export function Mannequin({ slots, items, label }: {
     }
     layers.push({ key: s.item_id, slot: s, item: items[s.item_id], role, z: Z[role] ?? 4 });
   }
-  const coat = layers.find((l) => l.role === "outer");
-  const word = !coat ? "" : coat.slot.category === "Coats" ? "coat"
-    : coat.slot.category === "Suit jackets and blazers" ? "blazer" : "jacket";
+  const word = outerWord(slots);
   const shown = layers.filter((l) => coatOn || l.role !== "outer");
+  const lit = focus && shown.some((l) => l.key === focus) ? focus : null;
+  const stage = (
+    <div className={`mq-stage${lit ? " spotlit" : ""}`}>
+      <Figure />
+      {shown.map((l) => (
+        <div key={l.key} style={{ zIndex: l.z }} className={`mq-piece${lit && l.key !== lit ? " dim" : ""}${lit === l.key ? " lit" : ""}`}>
+          <Piece layer={l} />
+        </div>
+      ))}
+    </div>
+  );
   return (
-    <figure className="mq" aria-label={label ? `${label} on a mannequin` : "The outfit on a mannequin"}>
-      <div className="mq-stage">
-        <Figure />
-        {shown.map((l) => <Piece key={l.key} layer={l} />)}
-      </div>
-      {coat && (
-        <button type="button" className="mq-toggle" onClick={() => setCoatOn((v) => !v)}>
+    <figure className={`mq${large ? " mq-large" : ""}`} aria-label={label ? `${label} on a mannequin` : "The outfit on a mannequin"}>
+      {onOpen ? (
+        <button type="button" className="mq-open" onClick={onOpen} aria-label="View the outfit larger" title="View larger">
+          {stage}
+          <span className="mq-open-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" />
+            </svg>
+          </span>
+        </button>
+      ) : stage}
+      {word && !bare && (
+        <button type="button" className="mq-toggle" onClick={() => setCoat(!coatOn)}>
           {coatOn ? `Take the ${word} off` : `Put the ${word} on`}
         </button>
       )}
